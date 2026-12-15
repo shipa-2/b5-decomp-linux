@@ -12,6 +12,10 @@ target_sources(${PROJECT_NAME} PUBLIC types.hpp BrnCommonTypes.h)
 
 target_link_libraries(${PROJECT_NAME} PUBLIC EABase EASTL EAThread rw::core EA::CoreAllocator EA::PPMalloc EA::DirtySDK zlib)
 target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if (NOT WIN32)
+    target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/linux/include)
+    target_compile_options(${PROJECT_NAME} PRIVATE -fms-extensions)
+endif()
 
 add_subdirectory(GameSource)
 add_subdirectory(GameShared)

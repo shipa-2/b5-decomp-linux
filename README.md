@@ -93,3 +93,16 @@ See the parent [`tools/README.md`](../tools/README.md) and
 The project currently builds through CMake and links against vendored EA libraries plus
 the imported RenderWare support where available. The decomp workflow normally uses the
 lighter per-TU compile gate first; full-program link/runtime work is a later milestone.
+
+On Linux, configure the canonical PC object build with Clang (no Visual Studio or Python
+build driver):
+
+```sh
+cmake -S . -B build-linux-pc -G Ninja \
+  -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build-linux-pc --parallel 8
+```
+
+`cmake/PcSources.txt` is the self-contained copy of the Windows PC build's mounted source
+list. The Linux target is currently a compile bring-up, not a linked executable: Win32
+platform implementations and the D3D9-to-Vulkan backend are still being ported.

@@ -137,7 +137,7 @@ extern const f32 KF_MIN_BOOST_TIME;               // h:49
 // no BoostStrategy ctor/dtor symbol, and the 50-slot vtable has no destructor
 // slot. Members are left uninitialized until Prepare().
 // ----------------------------------------------------------------------------
-class BoostStrategy
+class alignas(16) BoostStrategy
 {
 public:
     // LegacySrc-attested friendship (the debug component pokes the tuning
@@ -437,6 +437,13 @@ protected:
     // boostparamsasset.h has been widened to u64 this session and carries the
     // full derivation; do not restore the "dead key" wording here.
 
+    // The console's four-byte vptr is followed by twelve bytes of alignment
+    // padding. An x64 host needs eight explicit bytes after its eight-byte vptr
+    // to retain the same data-member offsets.
+#if INTPTR_MAX == INT64_MAX
+    u64 muHostVptrPadding;
+#endif
+
     // ---- 34 tuning params, filled from Attrib::Gen::boostparamsasset by the
     //      subclass Prepares (B2 @0x822C0FA0-0x822C10F0; B3/B5 same pattern).
     //      Attrib record source offset given as `rec+0xNN`.
@@ -524,6 +531,12 @@ protected:
     // (4 bytes pad -> +0x110 for the 16-aligned vector)
     Vector3 mStartPosition;        // +0x110 Prepare: vector zero (stvx128 r11+0x110)
     f32 mfTotalDistanceTraveled;   // +0x120 Prepare: 0.0 (stfs 0x120)
+#if INTPTR_MAX == INT64_MAX
+    // A base class's tail padding is reusable by a derived class in the host
+    // C++ ABI. Materialize the console's tail pad so B2/B3/B5 still begin at
+    // +0x130 instead of overlapping this base's final twelve bytes.
+    u32 mauHostTailPadding[3];
+#endif
     // (12 bytes tail pad -> sizeof 0x130; proven by B2's first member at +0x130)
 
 private:

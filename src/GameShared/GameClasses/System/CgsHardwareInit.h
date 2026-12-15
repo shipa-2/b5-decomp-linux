@@ -8,7 +8,7 @@ namespace CgsMemory { class HeapMallocCoreAllocator; }
 // toolchain (which defines WIN32) is building the X360 translation unit. The X360
 // .cpp defines it before including this header; the PC build never does, so the
 // WIN32 branch below is unchanged for PC.
-#if defined(WIN32) && !defined(CGS_PLATFORM_X360)
+#if (defined(WIN32) || defined(__linux__)) && !defined(CGS_PLATFORM_X360)
 #include <Windows.h>
 #endif
 
@@ -17,7 +17,7 @@ namespace CgsSystem
     // CgsHardwareInit.h:135; ARTIST loader Construct passes the shared
     // HardwareInit scheduler at830EA650 to DecompressionJobInterface.
     EA::Jobs::JobScheduler* JobManager();
-#if defined(WIN32) && !defined(CGS_PLATFORM_X360)
+#if (defined(WIN32) || defined(__linux__)) && !defined(CGS_PLATFORM_X360)
     static const s32 knHardwarePathMaxLength = MAX_PATH + 7;
 #else
     static const s32 knHardwarePathMaxLength = 1024;
@@ -26,7 +26,7 @@ namespace CgsSystem
     class HardwareInit
     {
     public:
-#if defined(WIN32) && !defined(CGS_PLATFORM_X360)
+#if (defined(WIN32) || defined(__linux__)) && !defined(CGS_PLATFORM_X360)
         static void InitializeHardware(const char* lpCmdLine);
 
         // FLAG PC-platform leaf: the host window's close request. The console has no window --
