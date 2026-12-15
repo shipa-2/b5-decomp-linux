@@ -463,7 +463,7 @@ namespace
                 return;   // a handler shut the layer down
             }
             sockaddr_in From;
-            int iFromLen = (int)sizeof(From);
+            socklen_t iFromLen = (socklen_t)sizeof(From);
             int iSize = recvfrom(gPcLan.hSocket, (char *)aPacket, (int)sizeof(aPacket), 0, (sockaddr *)&From, &iFromLen);
             if (iSize == SOCKET_ERROR)
             {

@@ -89,6 +89,7 @@ namespace
             const DWORD luLength = GetModuleFileNameA(NULL, laPath, MAX_PATH);
             if ((luLength == 0) || (luLength >= MAX_PATH)) return;
             char* lpFile = strrchr(laPath, '\\');
+            if (lpFile == NULL) lpFile = strrchr(laPath, '/');
             if (lpFile == NULL) return;
             ++lpFile;
             const size_t luRemaining = sizeof(laPath) - static_cast<size_t>(lpFile - laPath);

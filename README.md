@@ -104,5 +104,6 @@ cmake --build build-linux-pc --parallel 8
 ```
 
 `cmake/PcSources.txt` is the self-contained copy of the Windows PC build's mounted source
-list. The Linux target is currently a compile bring-up, not a linked executable: Win32
-platform implementations and the D3D9-to-Vulkan backend are still being ported.
+list. The Linux target is currently a compile bring-up, not a linked executable: the
+D3D9-to-Vulkan backend is still being ported. Native platform code uses SDL3, OpenSSL,
+POSIX APIs, and Wine's D3D9 declarations (no Windows runtime or Visual Studio).

@@ -19,6 +19,8 @@
 // which value lands in which logical field; field NAMES follow the DWARF.
 namespace CgsMemory
 {
+    struct SimpleDataStreamProducer;
+
     // CgsSimpleDataStreamProducer.h:47 — read cursor over a producer's results.
     struct SimpleDataStreamResultIterator
     {

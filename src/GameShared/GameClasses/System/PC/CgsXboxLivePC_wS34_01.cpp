@@ -6,6 +6,7 @@
 
 #define _CRT_RAND_S
 #include <cstdlib>
+#include <Windows.h>
 
 #include "types.hpp"
 

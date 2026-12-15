@@ -12,6 +12,7 @@
 // message type, so every PC module that must hear about a departed peer registers here.
 // ============================================================================
 
+#include <Windows.h>
 #include "netconn.h"
 #include "lan/pclan.h"
 #include "lan/pclan_link.h"

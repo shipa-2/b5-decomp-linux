@@ -44,6 +44,7 @@
 
 // FLAG PC-platform leaf: one native Unicode EDIT window, driven by the existing
 // host message pump. This is explicit PC UI/status policy, not recovered XAM.
+#if defined(_WIN32)
 namespace CgsSystem { namespace KeyboardPC
 {
     namespace
@@ -404,6 +405,7 @@ namespace CgsSystem { namespace KeyboardPC
         return ERROR_IO_PENDING;
     }
 } }
+#endif
 
 extern "C" u32 XShowKeyboardUI(u32 luUser, u32 luFlags, const u16* lpDefault, const u16* lpTitle,
                                const u16* lpPrompt, u16* lpResult, u32 luCapacity, PXOVERLAPPED lpOverlapped)

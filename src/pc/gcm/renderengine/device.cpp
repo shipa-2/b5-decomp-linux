@@ -10,6 +10,9 @@
 #include <Windows.h>
 #include <d3d9.h>
 #include <d3d9on12.h>
+#if !defined(_WIN32)
+#include <SDL3/SDL.h>
+#endif
 #undef DrawText
 #include "GameShared/GameClasses/Development/AssertSystem/CgsAssertManager.h"
 #include "pc/gcm/renderengine/SamplerStateCache.h"
@@ -189,6 +192,7 @@ bool renderengine::Device::Initialize()
     gDisplayHeight = 600;
     gAdapterIndex = 0;
 
+#if defined(_WIN32)
     DEVMODEA lDevMode;
     std::memset(&lDevMode, 0, sizeof(lDevMode));
     lDevMode.dmSize = sizeof(DEVMODEA);
@@ -197,6 +201,13 @@ bool renderengine::Device::Initialize()
         gDisplayWidth = static_cast<s32>(lDevMode.dmPelsWidth);
         gDisplayHeight = static_cast<s32>(lDevMode.dmPelsHeight);
     }
+#else
+    if (const SDL_DisplayMode* lpMode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay()))
+    {
+        gDisplayWidth = lpMode->w;
+        gDisplayHeight = lpMode->h;
+    }
+#endif
 
     // 0 == "use the console's own multisample format" (see the banner on the definition above), so
     // this seeding is the console default, not an off switch and not a placeholder. LoadConfig runs

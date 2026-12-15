@@ -105,7 +105,7 @@ namespace BrnTraffic
     };
 
     // DWARF :96. How hard a race destination reachable through a junction is graded.
-    enum ERaceDesinationType
+    enum ERaceDesinationType : s32
     {
         E_RACE_DESTINATION_EASY   = 0,
         E_RACE_DESTINATION_MEDIUM = 1,

@@ -278,7 +278,7 @@ bool GameTalkProtocol::AcceptIncomingConnection()
         return false;
 
     sockaddr_in lAddress;
-    int liAddressLen = static_cast<int>(sizeof(lAddress));
+    socklen_t liAddressLen = static_cast<socklen_t>(sizeof(lAddress));
     mClientSocket = accept(mListeningSocket, reinterpret_cast<sockaddr*>(&lAddress), &liAddressLen);
 
     if (mClientSocket != KI_INVALID_SOCKET)
@@ -371,9 +371,9 @@ bool GameTalkProtocol::Send(void* lpaBuffer, s32 liMsgSize)
 
         // Block until the socket is writable again.
         fd_set lSocketDescriptors;
-        lSocketDescriptors.fd_count = 1;
-        lSocketDescriptors.fd_array[0] = mClientSocket;
-        if (!select(0, 0, &lSocketDescriptors, 0, 0))
+        FD_ZERO(&lSocketDescriptors);
+        FD_SET(mClientSocket, &lSocketDescriptors);
+        if (!select(mClientSocket + 1, 0, &lSocketDescriptors, 0, 0))
         {
             CgsDev::Assert::BeginAssert();
             CgsDev::Assert::FireAssert("select(0, NULL, &lSocketDescriptors, NULL, NULL)",

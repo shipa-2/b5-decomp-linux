@@ -42,7 +42,7 @@
 namespace CgsNetwork
 {
     class ServerInterfacePlayerInfo;   // pointer member only
-    enum  EComponents;                 // ServerBusy / CheckForAndHandleServerErrors param
+    enum  EComponents : s32;                 // ServerBusy / CheckForAndHandleServerErrors param
 }
 
 namespace BrnNetwork

@@ -252,8 +252,12 @@ namespace CgsSystem
             WaitForDispatchCompletionPC();
             mStopDispatchPC.SetValue(1);
             mUpdateStartBarrier.Wait();
+#if defined(__linux__)
+            mDispatchThread.WaitForEnd();
+#else
             WaitForWindowThreadHandle(mDispatchThread.GetId());
             mDispatchThread.WaitForEnd();
+#endif
             mbDispatchStartedPC = false;
         }
         if (lbCloseFrameOwner)

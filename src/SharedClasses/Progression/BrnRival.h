@@ -3,6 +3,7 @@
 
 #include "types.hpp"
 #include "BrnCommonTypes.h"   // CgsID
+#include "SharedClasses/World/BrnWorldRegion.h"
 
 // =============================================================================
 // BrnRival.h  (OWNING HEADER for BrnProgression::Rival)
@@ -18,8 +19,7 @@
 // two CgsID fields lead and the byte/short fields and 32-byte name follow).
 // =============================================================================
 
-// GetDistrict returns BrnWorld::EDistrict; only declared here, so an opaque forward is enough.
-namespace BrnWorld { enum EDistrict; }
+// GetDistrict returns the EDistrict declared by the owning world-region header.
 
 namespace BrnProgression
 {

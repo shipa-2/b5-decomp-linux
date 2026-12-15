@@ -1,4 +1,5 @@
 // ============================================================================
+#include <Windows.h>
 // connapipc.cpp -- ConnApi for the PC backend.
 //
 // [PC platform layer] The console ConnApi negotiated a secure connection (demangling, game

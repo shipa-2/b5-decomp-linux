@@ -45,7 +45,11 @@ namespace CgsGameTalk
 
     // FLAG PC-platform leaf: WinSock SOCKET is UINT_PTR on the native host.
     // Keep both original owned socket fields, using the actual API handle width.
+#if defined(__linux__)
+    typedef int SOCKET;
+#else
     typedef std::uintptr_t SOCKET;
+#endif
 
     // CgsGameTalk::GameTalkProtocol -- X360 GameTalk transport. The polymorphic
     // base (IGameTalkProtocol) supplies the vtable the scalar deleting destructor

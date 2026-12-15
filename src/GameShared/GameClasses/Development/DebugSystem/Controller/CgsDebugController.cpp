@@ -14,12 +14,14 @@
 // FLAG PC-platform leaf: host keyboard polling in place of the X360 keystroke API. The resulting
 // DebugController state and its event translation remain the original platform-independent path.
 #include "pc/input/Gamepad.h"
+#if !defined(__linux__)
 extern "C" __declspec(dllimport) short __stdcall GetAsyncKeyState(int vKey);
 extern "C" __declspec(dllimport) void* __stdcall GetForegroundWindow(void);
 extern "C" __declspec(dllimport) unsigned long __stdcall GetWindowThreadProcessId(void* hWnd, unsigned long* lpdwProcessId);
 extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
 extern "C" __declspec(dllimport) void* __stdcall OpenEventA(unsigned long, int, const char*);
 extern "C" __declspec(dllimport) unsigned long __stdcall WaitForSingleObject(void*, unsigned long);
+#endif
 struct HWND__;
 namespace renderengine { extern HWND__* hWnd; }
 #endif
@@ -73,7 +75,7 @@ namespace CgsDev
                 return false;
             if (renderengine::hWnd)
                 return lpForeground == static_cast<void*>(renderengine::hWnd);
-            unsigned long luPid = 0;
+            DWORD luPid = 0;
             GetWindowThreadProcessId(lpForeground, &luPid);
             return luPid == GetCurrentProcessId();
         }

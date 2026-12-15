@@ -7,6 +7,7 @@
 // under the unattended harness.
 // ============================================================================
 
+#include <Windows.h>
 #include "GameShared/GameClasses/System/PC/BrnNetHarnessPC.h"
 #include "GameShared/GameClasses/System/PC/CgsPcNetIdentity.h"
 

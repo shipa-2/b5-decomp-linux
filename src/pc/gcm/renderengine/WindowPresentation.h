@@ -2,6 +2,9 @@
 
 #include <Windows.h>
 #include <d3d9.h>
+#if !defined(_WIN32)
+#include <SDL3/SDL.h>
+#endif
 #include "pc/gcm/renderengine/FrameProfile.h"
 #include "pc/gcm/renderengine/GpuFrameTiming.h"
 #include "pc/gcm/renderengine/FlipSwapChain.h"
@@ -13,6 +16,7 @@ namespace renderengine
 {
     inline void EnablePerMonitorDpi()
     {
+#if defined(_WIN32)
         // Resolve dynamically for older Windows versions. This must precede
         // CreateWindow: monitor/client sizes must be physical pixels, not DWM's
         // virtualized 96-DPI coordinates on a high-density screen.
@@ -23,6 +27,7 @@ namespace renderengine
             lpSetAwareness(reinterpret_cast<HANDLE>(-4)); // PER_MONITOR_AWARE_V2
         else
             SetProcessDPIAware();
+#endif
     }
 
     inline RECT FitDisplay16By9(LONG liWidth, LONG liHeight)
@@ -41,6 +46,7 @@ namespace renderengine
         return RECT{liLeft, liTop, liLeft + liViewWidth, liTop + liViewHeight};
     }
 
+#if defined(_WIN32)
     class PCWindowMode
     {
         WINDOWPLACEMENT mWindowedPlacement = {sizeof(WINDOWPLACEMENT)};
@@ -96,6 +102,17 @@ namespace renderengine
             return true;
         }
     };
+#else
+    class PCWindowMode
+    {
+    public:
+        bool Toggle(HWND lhWindow, bool& lbFullscreen)
+        {
+            lbFullscreen = !lbFullscreen;
+            return SDL_SetWindowFullscreen(reinterpret_cast<SDL_Window*>(lhWindow), lbFullscreen);
+        }
+    };
+#endif
 
     // Preserve the completed COPY frame (assert overlays depend on it). The
     // window-sized output surface adds black bars around the 16:9 render area;
@@ -191,12 +208,20 @@ namespace renderengine
         {
             mbPresented=false;
             RECT lClient;
+#if defined(_WIN32)
             if (!GetClientRect(lhWindow, &lClient)) return E_FAIL;
             if (IsIconic(lhWindow) || lClient.right <= 0 || lClient.bottom <= 0) return S_OK;
+#else
+            SDL_GetWindowSize(reinterpret_cast<SDL_Window*>(lhWindow), &lClient.right, &lClient.bottom);
+            lClient.left = lClient.top = 0;
+            if (lClient.right <= 0 || lClient.bottom <= 0) return S_OK;
+#endif
             const RECT lView = FitDisplay16By9(lClient.right, lClient.bottom);
             if (lView.right <= lView.left || lView.bottom <= lView.top) return S_OK;
             if (mFlip.Active() && (!lpFrame || !mFlip.Ready())) return D3DERR_INVALIDCALL;
-            if (!mFlip.Active() && !lpFrame && EqualRect(&lView, &lClient))
+            if (!mFlip.Active() && !lpFrame &&
+                lView.left == lClient.left && lView.top == lClient.top &&
+                lView.right == lClient.right && lView.bottom == lClient.bottom)
             {
                 Release();
                 FrameProfile::Scope lWaitProfile(FrameProfile::PRESENT_WAIT);

@@ -264,6 +264,10 @@ namespace BrnProgression
         }
 
     private:
+        // Materialize the four bytes that the host C++ ABI would otherwise let
+        // this derived class reuse from its base sub-object's tail padding.
+        u32 muBaseTailPadding;
+
         // DWARF h:73. X360 @+0x48 (elements) / @+0x68 (count word).
         Array<BrnResource::VehicleListEntry::ELiveryType, KU_MAX_AMOUNT_OF_DERIVED_CARS> maLiveryTypes;
 

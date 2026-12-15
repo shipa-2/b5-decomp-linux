@@ -89,6 +89,7 @@
 #endif
 #include <windows.h>
 
+#if !defined(__linux__)
 extern "C" __declspec(dllimport) short __stdcall GetAsyncKeyState(int vKey);
 extern "C" __declspec(dllimport) void* __stdcall GetForegroundWindow(void);
 extern "C" __declspec(dllimport) unsigned long __stdcall GetWindowThreadProcessId(void* hWnd, unsigned long* lpdwProcessId);
@@ -98,6 +99,7 @@ extern "C" __declspec(dllimport) void* __stdcall OpenEventA(unsigned long dwDesi
                                                               const char* lpName);
 extern "C" __declspec(dllimport) unsigned long __stdcall WaitForSingleObject(void* hHandle,
                                                                               unsigned long dwMilliseconds);
+#endif
 
 // THE GAME'S OWN WINDOW, by handle -- the thing the focus gate below compares against.
 // It is the SAME OBJECT as `renderengine::hWnd` in pc/gcm/renderengine/device.h (defined in
@@ -259,7 +261,7 @@ namespace
         // fall back to the process test this gate has always used. It cannot let a foreign
         // window's keys in (a different process fails it), and no input is consumed this early
         // anyway -- UpdatePlayer0 does not run before the game module exists.
-        unsigned long luPid = 0;
+        DWORD luPid = 0;
         GetWindowThreadProcessId(lpForeground, &luPid);
         return luPid == GetCurrentProcessId();
     }

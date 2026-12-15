@@ -77,10 +77,10 @@ int CMassiveSocket::IsConnected()
 
     lTimeout.tv_sec = 0;
     lTimeout.tv_usec = 0;
-    lWriteSet.fd_count = 1;
-    lWriteSet.fd_array[0] = mnSocket;
+    FD_ZERO(&lWriteSet);
+    FD_SET(mnSocket, &lWriteSet);
 
-    int lnReady = select(0, 0, &lWriteSet, 0, &lTimeout);
+    int lnReady = select(mnSocket + 1, 0, &lWriteSet, 0, &lTimeout);
     return lnReady != -1 && lnReady != 0;
 }
 
@@ -190,7 +190,7 @@ int CMassiveSocket::Connect(unsigned int nAddress, unsigned short nPort, int nSe
 
     int lnSendBufferSize = 0;
     int lnReceiveBufferSize = 0;
-    int lnOptionLength = 4;
+    socklen_t lnOptionLength = 4;
     getsockopt(mnSocket, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<char*>(&lnSendBufferSize), &lnOptionLength);
     getsockopt(mnSocket, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char*>(&lnReceiveBufferSize), &lnOptionLength);
 

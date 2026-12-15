@@ -1,6 +1,7 @@
 // MassiveAdClient3::CMassiveClientCore -- the MassiveAd client root (vendor middleware), plus the
 // SDK's heap-hook pointers, its compiled-out log sink and its bounded string formatter.
 
+#include <Windows.h>
 #include "SDKs/Packages/MassiveAd/MassiveAdClient3ClientCore.h"
 
 #include <new>      // placement new over the heap-hook allocation
@@ -26,7 +27,9 @@ extern int  CompareStrings(const char* pcA, const char* pcB);
 extern void MassiveSetServerPorts(MassiveAdClient3::CMassiveList* pPortPairs);
 
 // Kernel sleep (the shutdown loop yields 10 ms per tick).
+#if !defined(__linux__)
 extern "C" __declspec(dllimport) void __stdcall Sleep(unsigned long dwMilliseconds);
+#endif
 
 namespace MassiveAdClient3
 {

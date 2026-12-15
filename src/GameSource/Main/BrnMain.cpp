@@ -8,6 +8,7 @@
 
 #include <cstdio>    // std::snprintf (CgsCore::SnPrintf stand-in for the config strings)
 #include <cstdlib>   // std::exit (the TUB save-dir failure path)
+#include <string>
 
 #include "pc/gcm/renderengine/device.h"
 #include "pc/gcm/renderengine/GraphicsSettings.h"
@@ -68,7 +69,7 @@ namespace BrnGame { BrnGameModule* GetMainGameModule() { return &gGameModule; } 
 // before BrnGameModule::Construct reads it. See the declaration in BrnGameModule.hpp.
 namespace BrnGame { bool gbDecoupleSimulationFromRenderRate = true; }
 
-#ifdef WIN32
+#if defined(WIN32) || defined(__linux__)
 namespace
 {
     // PC configuration path. Keep the decomp's config alongside its executable so it
@@ -116,9 +117,10 @@ namespace
 // homes in the PC renderer/settings layer.
 void LoadConfig()
 {
-#ifdef WIN32
+#if defined(WIN32) || defined(__linux__)
     char lacPath[MAX_PATH];
     getGameSaveDir(lacPath, "");
+#ifdef WIN32
     int liResult = SHCreateDirectoryExA(0, lacPath, 0);
     if (liResult != ERROR_SUCCESS && liResult != ERROR_ALREADY_EXISTS && liResult != ERROR_FILE_EXISTS)
     {
@@ -129,6 +131,7 @@ void LoadConfig()
         MessageBoxA(0, lacText, "Directory Creation Error", MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
         std::exit(-808);
     }
+#endif
 
     getGameSaveDir(lacPath, "config.ini");
     // FLAG PC-platform leaf: optional DualSense presentation settings.
@@ -226,7 +229,7 @@ void LoadConfig()
 // Only this key is written: a resize is applied by the renderer on the next frame.
 void SaveFullscreenConfigPC()
 {
-#ifdef WIN32
+#if defined(WIN32) || defined(__linux__)
     char lacPath[MAX_PATH];
     getGameSaveDir(lacPath, "config.ini");
     WritePrivateProfileStringA("Display", "Fullscreen", renderengine::gFullscreen ? "1" : "0", lacPath);
@@ -238,7 +241,7 @@ void SaveFullscreenConfigPC()
 // with their reads (see LoadConfig).
 void SaveConfig()
 {
-#ifdef WIN32
+#if defined(WIN32) || defined(__linux__)
     char lacPath[MAX_PATH];
     getGameSaveDir(lacPath, "config.ini");
     char lacValue[128];
@@ -484,8 +487,7 @@ void GameRelease()
     // EngineRelease). The process exits right after, so the teardown is deferred with it.
 }
 
-#ifdef WIN32
-int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
+int RunBurnout(const char* lpCmdLine)
 {
     // TUB WinMain 0x79D580 shape: single-instance guard, device enumeration, config.ini,
     // hardware/window init, then the engine spine.
@@ -508,6 +510,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         // attested in anything I can read -- inventing one would put the wrong strings on
         // screen in a way nobody would notice until a non-English install. So the value is
         // read and published for the consumer that will need it, and the gap is named.
+#ifdef WIN32
         {
             HKEY lhKey = 0;
             if (RegOpenKeyExA(HKEY_LOCAL_MACHINE,
@@ -531,6 +534,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                 RegCloseKey(lhKey);
             }
         }
+#endif
 
         CgsSystem::HardwareInit::InitializeHardware(lpCmdLine);
 
@@ -565,7 +569,26 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     // [gateui r7 / defect B] the last line a NORMAL run ever writes. Its absence, paired with the
     // absence of every [exit-diag] line above it, is the proof that the process was killed rather
     // than asked to stop.
-    *CgsDev::Log::gpDebugPrint << "[exit-diag] WinMain returning 0 (normal shutdown)\n";
+    *CgsDev::Log::gpDebugPrint << "[exit-diag] main returning 0 (normal shutdown)\n";
     return 0;
+}
+
+#ifdef WIN32
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR lpCmdLine, int)
+{
+    return RunBurnout(lpCmdLine);
+}
+#endif
+
+#ifdef __linux__
+int main(int argc, char** argv)
+{
+    std::string commandLine;
+    for (int index = 1; index < argc; ++index)
+    {
+        if (index > 1) commandLine.push_back(' ');
+        commandLine += argv[index];
+    }
+    return RunBurnout(commandLine.c_str());
 }
 #endif

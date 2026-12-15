@@ -60,7 +60,7 @@ namespace CgsNetwork
     const s32 KI_SUSPENSION_UPDATE_MASK_STATS    = 128;
 
     // CgsServerInterfaceDirtySock.h:80
-    enum EComponents
+    enum EComponents : s32
     {
         E_COMPONENTS_START              = 0,
         E_COMPONENTS_CONNECTION         = 0,
