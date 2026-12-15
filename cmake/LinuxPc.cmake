@@ -15,7 +15,9 @@ list(APPEND B5_PC_SOURCES
     "${CMAKE_SOURCE_DIR}/src/linux/LinuxKeyboardPC.cpp"
     "${CMAKE_SOURCE_DIR}/src/linux/LinuxHardwareInitSDL.cpp"
     "${CMAKE_SOURCE_DIR}/src/linux/LinuxCrashHandler.cpp"
-    "${CMAKE_SOURCE_DIR}/src/linux/LinuxAudioOutputSDL.cpp")
+    "${CMAKE_SOURCE_DIR}/src/linux/LinuxAudioOutputSDL.cpp"
+    "${CMAKE_SOURCE_DIR}/src/linux/D3D9Listener.cpp"
+    "${CMAKE_SOURCE_DIR}/src/linux/VulkanBackend.cpp")
 
 set(B5_PC_MISSING_SOURCES)
 foreach (B5_PC_SOURCE IN LISTS B5_PC_SOURCES)
@@ -67,6 +69,7 @@ target_include_directories(Burnout5Pc PRIVATE
     "${CMAKE_SOURCE_DIR}/vendor/SDL/include")
 find_package(OpenSSL REQUIRED)
 find_package(SDL3 REQUIRED CONFIG)
-target_link_libraries(Burnout5Pc PRIVATE EABase EASTL EAThread OpenSSL::Crypto SDL3::SDL3)
+find_package(Vulkan REQUIRED)
+target_link_libraries(Burnout5Pc PRIVATE EABase EASTL EAThread OpenSSL::Crypto SDL3::SDL3 Vulkan::Vulkan)
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/cmake/PcSources.txt")
