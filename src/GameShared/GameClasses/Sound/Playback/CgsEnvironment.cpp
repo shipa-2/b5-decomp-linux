@@ -370,6 +370,15 @@ void Environment::operator delete(void* lpMemory, rw::IResourceAllocator* lpAllo
 // sized with the host sizeofs where the console used its own (Environment 112 ->
 // sizeof(Environment); handle/entity slots 4 -> sizeof(void*)), keeping the carve
 // big enough for the widened tables the constructor lays out.
+void Environment::operator delete(void* lpMemory)
+{
+    if (lpMemory)
+    {
+        Environment* environment = static_cast<Environment*>(lpMemory);
+        operator delete(lpMemory, environment->mpAllocator);
+    }
+}
+
 void* Environment::operator new(size_t luSize, const EnvironmentSpec& lrSpec)
 {
     CGS_ASSERT(luSize == sizeof(Environment), "sizeof(Environment) == luSize");

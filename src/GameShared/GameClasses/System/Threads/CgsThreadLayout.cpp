@@ -96,7 +96,8 @@ namespace CgsSystem
             mUpdateStartBarrier.Init(&lBarrierParameters);
             mUpdateEndBarrier.Init(&lBarrierParameters);
         }
-        EA::Thread::Thread::SetGlobalRunnableFunctionUserWrapper(GlobalThreadBeginWrapper);
+        if (!EA::Thread::Thread::GetGlobalRunnableFunctionUserWrapper())
+            EA::Thread::Thread::SetGlobalRunnableFunctionUserWrapper(GlobalThreadBeginWrapper);
         mUpdateThreadId = EA::Thread::GetThreadId();
         EA::Thread::SetThreadPriority(0);
         EA::Thread::ThreadParameters lParameters;

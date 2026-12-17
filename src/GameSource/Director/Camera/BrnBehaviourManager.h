@@ -289,7 +289,7 @@ namespace Camera
         static const u32 KU_LARGE_BEHAVIOUR_POOL_UNITS         = 250u;
         static const u32 KU_LARGE_BEHAVIOUR_POOL_SLOTS         = 8u;
         static const u32 KU_SMALL_BEHAVIOUR_POOL_UNITS_CONSOLE = 100u;
-        static const u32 KU_SMALL_BEHAVIOUR_POOL_UNITS         = 102u;   // FLAG PC platform leaf (above)
+        static const u32 KU_SMALL_BEHAVIOUR_POOL_UNITS         = 101u;   // FLAG PC platform leaf (above)
         static const u32 KU_SMALL_BEHAVIOUR_POOL_SLOTS         = 20u;
 
         typedef BrnDirector::AbstractPool<KU_LARGE_BEHAVIOUR_POOL_UNITS, KU_LARGE_BEHAVIOUR_POOL_SLOTS,

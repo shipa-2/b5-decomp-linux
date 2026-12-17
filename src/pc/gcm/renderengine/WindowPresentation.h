@@ -144,12 +144,15 @@ namespace renderengine
         PCPresentation& operator=(const PCPresentation&) = delete;
         ~PCPresentation() { Release(); }
         bool IsFlip() const { return mFlip.Active(); }
-        bool Ready() const { return mFlip.Ready(); }
+        bool Ready() const { return !mFlip.Active() || mFlip.Ready(); }
         bool LastPresentSucceeded() const { return mbPresented; }
         unsigned OutputGeneration() const { return mFlip.Generation(); }
         void ConfigureFlip(IDirect3DDevice9Ex* lpDevice,const D3DPRESENT_PARAMETERS& lrParameters)
         {
-            Release();mFlip.Configure(lpDevice,lrParameters);
+            Release();
+#ifndef __linux__
+            mFlip.Configure(lpDevice,lrParameters);
+#endif
             miWidth=lrParameters.BackBufferWidth;miHeight=lrParameters.BackBufferHeight;
             SelectFilter(lpDevice);
         }

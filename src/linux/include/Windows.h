@@ -3,6 +3,7 @@
 #ifndef _WIN32
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cctype>
 #include <cstdarg>
@@ -33,6 +34,7 @@ using LONG = std::int32_t;
 using ULONG = std::uint32_t;
 using LONGLONG = long long;
 using ULONGLONG = unsigned long long;
+using __time64_t = std::int64_t;
 using ULONG64 = std::uint64_t;
 using PULONG64 = ULONG64*;
 using HRESULT = std::int32_t;
@@ -175,7 +177,54 @@ struct BITMAPINFOHEADER
     DWORD biClrImportant;
 };
 #define BI_RGB 0
+#define _S_IWRITE 0x0080
+#define IMAGE_DOS_SIGNATURE 0x5a4d
+#define IMAGE_NT_SIGNATURE 0x00004550
 #define SW_SHOWNORMAL 1
+
+struct IMAGE_DOS_HEADER
+{
+    WORD e_magic;
+    WORD e_cblp;
+    WORD e_cp;
+    WORD e_crlc;
+    WORD e_cparhdr;
+    WORD e_minalloc;
+    WORD e_maxalloc;
+    WORD e_ss;
+    WORD e_sp;
+    WORD e_csum;
+    WORD e_ip;
+    WORD e_cs;
+    WORD e_lfarlc;
+    WORD e_ovno;
+    WORD e_res[4];
+    WORD e_oemid;
+    WORD e_oeminfo;
+    WORD e_res2[10];
+    LONG e_lfanew;
+};
+
+struct IMAGE_NT_HEADERS
+{
+    DWORD Signature;
+    struct
+    {
+        WORD Machine;
+        WORD NumberOfSections;
+        DWORD TimeDateStamp;
+        DWORD PointerToSymbolTable;
+        DWORD NumberOfSymbols;
+        WORD SizeOfOptionalHeader;
+        WORD Characteristics;
+    } FileHeader;
+    struct
+    {
+        WORD Magic;
+        BYTE filler[54];
+        DWORD SizeOfImage;
+    } OptionalHeader;
+};
 
 struct RGNDATAHEADER
 {
@@ -209,6 +258,8 @@ BOOL TranslateMessage(const MSG* lpMsg);
 LRESULT DispatchMessageW(const MSG* lpMsg);
 void PostQuitMessage(int liExitCode);
 BOOL PostThreadMessageW(DWORD luThreadId, UINT luMessage, WPARAM luWParam, LPARAM liLParam);
+BOOL PostMessageW(HWND lhWindow, UINT luMessage, WPARAM luWParam, LPARAM liLParam);
+UINT MapVirtualKeyW(UINT luCode, UINT luMapType);
 DWORD MsgWaitForMultipleObjectsEx(DWORD luCount, const HANDLE* lpHandles, DWORD luMilliseconds,
                                   DWORD luWakeMask, DWORD luFlags);
 
@@ -360,6 +411,7 @@ BOOL IsBadReadPtr(const void* lpAddress, std::size_t luSize);
 #define _TRUNCATE static_cast<std::size_t>(-1)
 #endif
 
+LPCSTR B5NativePath(LPCSTR path);
 DWORD GetLastError();
 void SetLastError(DWORD luError);
 DWORD GetTickCount();
@@ -368,6 +420,8 @@ DWORD GetEnvironmentVariableA(LPCSTR lpName, LPSTR lpBuffer, DWORD luSize);
 LPSTR GetCommandLineA();
 void OutputDebugStringA(LPCSTR lpOutputString);
 void MemoryBarrier();
+USHORT CaptureStackBackTrace(DWORD luFramesToSkip, DWORD luFramesToCapture,
+                             PVOID* lpBackTrace, DWORD* lpBackTraceHash);
 int MultiByteToWideChar(UINT luCodePage, DWORD luFlags, LPCSTR lpMultiByte, int liMultiByte,
                         LPWSTR lpWideChar, int liWideChar);
 int WideCharToMultiByte(UINT luCodePage, DWORD luFlags, LPCWSTR lpWideChar, int liWideChar,
@@ -510,6 +564,12 @@ inline int localtime_s(std::tm* lpResult, const std::time_t* lpTime)
     return localtime_r(lpTime, lpResult) ? 0 : 22;
 }
 
+inline std::tm* _localtime64(const __time64_t* lpTime)
+{
+    const std::time_t value = static_cast<std::time_t>(*lpTime);
+    return std::localtime(&value);
+}
+
 inline errno_t _strdate_s(char* lpBuffer, rsize_t luSize)
 {
     if (luSize < 9) return 34;
@@ -553,7 +613,11 @@ inline LONG RegCloseKey(HKEY)
     return ERROR_SUCCESS;
 }
 
-using CRITICAL_SECTION = pthread_mutex_t;
+struct CRITICAL_SECTION
+{
+    std::atomic<pthread_t> mOwner{0};
+    std::atomic<UINT> mRecursion{0};
+};
 using SRWLOCK = pthread_rwlock_t;
 #define SRWLOCK_INIT PTHREAD_RWLOCK_INITIALIZER
 
@@ -588,22 +652,51 @@ BOOL TryEnterCriticalSection(CRITICAL_SECTION* lpCriticalSection);
 
 inline void InitializeCriticalSection(CRITICAL_SECTION* lpCriticalSection)
 {
-    pthread_mutex_init(lpCriticalSection, nullptr);
+    lpCriticalSection->mOwner.store(0, std::memory_order_relaxed);
+    lpCriticalSection->mRecursion.store(0, std::memory_order_relaxed);
 }
 
-inline void DeleteCriticalSection(CRITICAL_SECTION* lpCriticalSection)
+inline long RtlInitializeCriticalSection(void* lpCriticalSection)
 {
-    pthread_mutex_destroy(lpCriticalSection);
+    InitializeCriticalSection(static_cast<CRITICAL_SECTION*>(lpCriticalSection));
+    return 0;
 }
+
+inline void DeleteCriticalSection(CRITICAL_SECTION*)
+{
+}
+
+long RtlDeleteCriticalSection(void* lpCriticalSection);
 
 inline void EnterCriticalSection(CRITICAL_SECTION* lpCriticalSection)
 {
-    pthread_mutex_lock(lpCriticalSection);
+    const pthread_t self = pthread_self();
+    if (lpCriticalSection->mOwner.load(std::memory_order_relaxed) == self)
+    {
+        lpCriticalSection->mRecursion.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    pthread_t expected = 0;
+    while (!lpCriticalSection->mOwner.compare_exchange_weak(expected, self,
+           std::memory_order_acquire, std::memory_order_relaxed))
+        expected = 0;
+    lpCriticalSection->mRecursion.store(1, std::memory_order_relaxed);
+}
+
+inline void RtlEnterCriticalSection(void* lpCriticalSection)
+{
+    EnterCriticalSection(static_cast<CRITICAL_SECTION*>(lpCriticalSection));
 }
 
 inline void LeaveCriticalSection(CRITICAL_SECTION* lpCriticalSection)
 {
-    pthread_mutex_unlock(lpCriticalSection);
+    if (lpCriticalSection->mRecursion.fetch_sub(1, std::memory_order_release) == 1)
+        lpCriticalSection->mOwner.store(0, std::memory_order_release);
+}
+
+inline void RtlLeaveCriticalSection(void* lpCriticalSection)
+{
+    LeaveCriticalSection(static_cast<CRITICAL_SECTION*>(lpCriticalSection));
 }
 
 inline BOOL QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)

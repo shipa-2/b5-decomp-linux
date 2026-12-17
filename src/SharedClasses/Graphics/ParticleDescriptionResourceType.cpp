@@ -190,6 +190,6 @@ namespace BrnParticle
         cLionFX::BinSave(reinterpret_cast<void*>(lpSrc[1]), 1, laStream);
         return lpDst;
     }
-}
 
-void* off_820A7F30 = nullptr;
+    void* off_820A7F30 = nullptr;
+}

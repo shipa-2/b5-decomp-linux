@@ -273,7 +273,7 @@ bool PresentationEffect::Resolve(s32 aiAction, u64 auStringId, u64 auScreenId,
     // CalculateDataOffsets asserts every row < 14, so no row can match such an action and the
     // console result is always "not found"; the x64 member layout after the tables differs,
     // so the out-of-range read is answered directly instead of being reproduced.
-    if (aiAction >= 14)
+    if (aiAction < 0 || aiAction >= 14)
         return false;
 
     Attrib::Gen::presentationactionlist::ResolvedAction lResolved;

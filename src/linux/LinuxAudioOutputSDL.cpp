@@ -1,4 +1,5 @@
 #include "GameShared/GameClasses/System/PC/CgsAudioOutputPC.h"
+#include "GameShared/GameClasses/System/PC/CgsRwacCommandTracePC.h"
 
 #include <SDL3/SDL.h>
 #include <Windows.h>
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -49,6 +51,13 @@ namespace CgsSystem
 
         void SDLCALL AudioCallback(void*, SDL_AudioStream*, int additional, int)
         {
+            if (CgsSystem::RwacCommandTracePC::Enabled())
+            {
+                static unsigned reports = 0;
+                if (reports++ < 4)
+                    std::fprintf(stderr, "[audio-sdl] callback bytes=%d frames=%d\n", additional,
+                        additional / static_cast<int>(sizeof(s16) * 2));
+            }
             const int frames = additional / static_cast<int>(sizeof(s16) * 2);
             if (frames <= 0) return;
             gPrimary.resize(static_cast<std::size_t>(frames) * 2);
@@ -69,8 +78,11 @@ namespace CgsSystem
             }
             if (fill) fill(gPrimary.data(), frames, user);
             else std::memset(gPrimary.data(), 0, gPrimary.size() * sizeof(s16));
-            if (engineFill) engineFill(gEngine.data(), frames, engineUser);
-            else std::memset(gEngine.data(), 0, gEngine.size() * sizeof(f32));
+            std::memset(gEngine.data(), 0, gEngine.size() * sizeof(f32));
+            if (engineFill)
+                for (int offset = 0; offset < frames; offset += 256)
+                    engineFill(gEngine.data() + static_cast<size_t>(offset) * 2,
+                        std::min(256, frames - offset), engineUser);
             for (int index = 0; index < frames * 2; ++index)
             {
                 const f32 mixed = static_cast<f32>(gPrimary[index]) / 32768.0f + gEngine[index];
@@ -88,6 +100,13 @@ namespace CgsSystem
 
     bool AudioOutputPC::Open(int sampleRate, int channels, FillFn fill, void* user)
     {
+        if (gpStream && gRate == sampleRate && gChannels == channels)
+        {
+            std::lock_guard lock(gMutex);
+            gpFill = fill;
+            gpUser = user;
+            return true;
+        }
         Close();
         if (channels != 2 || sampleRate <= 0) return false;
         SDL_AudioSpec spec = {};
@@ -95,13 +114,19 @@ namespace CgsSystem
         spec.channels = channels;
         spec.freq = sampleRate;
         gpStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, AudioCallback, nullptr);
-        if (!gpStream) return false;
+        if (!gpStream)
+        {
+            std::fprintf(stderr, "[audio-sdl] SDL_OpenAudioDeviceStream failed: %s\n", SDL_GetError());
+            return false;
+        }
         gDevice = SDL_GetAudioStreamDevice(gpStream);
         gRate = sampleRate;
         gChannels = channels;
         gpFill = fill;
         gpUser = user;
-        return SDL_ResumeAudioDevice(gDevice);
+        const bool resumed = SDL_ResumeAudioDevice(gDevice);
+        if (resumed) CgsSystem::RwacCommandTracePC::MarkDeviceOpened();
+        return resumed;
     }
 
     void AudioOutputPC::Close()
@@ -119,6 +144,7 @@ namespace CgsSystem
         gpEngineFill = nullptr;
         gpUser = nullptr;
         gpEngineUser = nullptr;
+        CgsSystem::RwacCommandTracePC::MarkDeviceClosed();
     }
 
     void AudioOutputPC::ReleasePrimaryFill()

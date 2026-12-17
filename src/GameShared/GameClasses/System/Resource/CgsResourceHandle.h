@@ -16,6 +16,9 @@ namespace CgsResource
         void* mpResourceMemory;
         Entry* mpSourceEntry;
 
+        ResourceHandle(void* lpResourceMemory = nullptr, Entry* lpSourceEntry = nullptr)
+            : mpResourceMemory(lpResourceMemory), mpSourceEntry(lpSourceEntry) {}
+
         // CgsResourceHandle.h:93 (DWARF). The resource's identity hash, read from the
         // source pool entry. Out-of-line in the X360 ARTIST build (@0x828D8438); declared
         // here, defined in CgsResourceHandle.cpp.

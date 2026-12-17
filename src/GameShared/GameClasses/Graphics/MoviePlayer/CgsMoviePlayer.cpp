@@ -130,7 +130,12 @@ namespace CgsGraphics
             CgsDev::Log::WriteToLog("[Movie] PrepareResources: empty filename\n");
             return false;
         }
-        if (avformat_open_input(&mpFormatCtx, mcMovieFileName, 0, 0) < 0)
+#ifdef __linux__
+        const char* lpcMoviePath = B5NativePath(mcMovieFileName);
+#else
+        const char* lpcMoviePath = mcMovieFileName;
+#endif
+        if (avformat_open_input(&mpFormatCtx, lpcMoviePath, 0, 0) < 0)
         {
             mpFormatCtx = 0;
             CgsDev::Log::WriteToLog("[Movie] avformat_open_input FAILED: ");

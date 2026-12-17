@@ -70,7 +70,7 @@ namespace
         void*                        mpResourceMemory;
         CgsResource::ResourceHandle  mHandle;
     };
-    const NullIdentityImage skNullIdentity = { 0, { 0, 0 } };
+    const NullIdentityImage skNullIdentity = { 0, CgsResource::ResourceHandle{} };
 }
 
 // ICEList::Construct -- reset every list slot to the invalid handle and zero the

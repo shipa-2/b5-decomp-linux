@@ -6,6 +6,7 @@
 #include "GameShared/GameClasses/Sound/Playback/RWAC/CgsGenericRwacFactory.h"  // GetDefaultRwacSystem
 #include "rw/audio/core/PlugIn.h"                                    // rw::audio::core::System::IsLocked
 
+#include <cstdio>
 #include <new>
 
 // CgsTestBedAllocator.cpp:10/11 - the optional "tag the next allocation" debug string + whether to
@@ -203,7 +204,15 @@ namespace TestBed
         }
 
         if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-            *CgsDev::Log::gpDebugPrint << "<" << GetClientAddress() << ">";
+        {
+            char lacHeader[256];
+            std::snprintf(lacHeader, sizeof(lacHeader),
+                "<%p> next=%p resource=%p name=%p size=%zu guard=%zu",
+                GetClientAddress(), static_cast<void*>(mpNext), mResource.m_baseResources[0],
+                static_cast<const void*>(mpcName), static_cast<size_t>(muSize),
+                static_cast<size_t>(mStartGuard.IsValid()));
+            *CgsDev::Log::gpDebugPrint << lacHeader;
+        }
 
         if (IsPlausiblePointerPC(lpcAllocatorName))
         {
@@ -218,7 +227,7 @@ namespace TestBed
         if (IsPlausiblePointerPC(mpcName))
         {
             if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
-                *CgsDev::Log::gpDebugPrint << "\"" << mpcName << "\" ";
+                *CgsDev::Log::gpDebugPrint << "nameptr=" << static_cast<const void*>(mpcName) << " ";
         }
         else if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
         {
@@ -429,7 +438,7 @@ namespace TestBed
             lHeader.GetEndGuard().Construct();
             CGS_ASSERT(lHeader.muSize, "lHeader.muSize");
 
-            new (&mHistory.DoAllocate()) History::Entry(lpcName, lpMemory, luOverhead);
+            new (&mHistory.DoAllocate()) History::Entry(lpcName, lpMemory, lrMemDesc.m_size);
 
             if (lpcName)
             {
@@ -541,6 +550,7 @@ namespace TestBed
             }
 
             Header* lpPreviousHeader = 0;
+            bool lbFound = false;
             for (Header* lpHeader = mpFirstHeader; lpHeader; lpHeader = lpHeader->mpNext)
             {
                 lpHeader->SanityCheck(mHistory, mpcName);
@@ -550,10 +560,12 @@ namespace TestBed
                         lpPreviousHeader->mpNext = lHeader.mpNext;
                     else
                         mpFirstHeader = lHeader.mpNext;
+                    lbFound = true;
                     break;
                 }
                 lpPreviousHeader = lpHeader;
             }
+            CGS_ASSERT(lbFound, "Freeing an allocation that is not in the live list");
 
             muBytesAllocated -= lHeader.muSize;
             lHeader.mStartGuard.Destruct();

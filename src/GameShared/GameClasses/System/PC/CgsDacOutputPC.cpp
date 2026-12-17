@@ -139,10 +139,10 @@ void DacOutputPC::Attach(rw::audio::core::Dac* apDac)
     rw::audio::core::System* lpSystem = apDac->mpSystemUseGetSystemAccessor;
     s_pSystem.store(lpSystem, std::memory_order_release);
     s_pDac.store(apDac, std::memory_order_release);
-    CgsSystem::AudioOutputPC::SetEngineFill(&EngineFill, lpSystem);
     // Open only queues silence before enabling callbacks. It never pumps RWAC
     // synchronously while the factory caller owns the System lock.
     CgsSystem::AudioOutputPC::Open(48000, 2, nullptr, nullptr);
+    CgsSystem::AudioOutputPC::SetEngineFill(&EngineFill, lpSystem);
 }
 
 void DacOutputPC::Detach(rw::audio::core::Dac* apDac)

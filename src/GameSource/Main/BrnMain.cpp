@@ -589,6 +589,6 @@ int main(int argc, char** argv)
         if (index > 1) commandLine.push_back(' ');
         commandLine += argv[index];
     }
-    return RunBurnout(commandLine.c_str());
+    std::_Exit(RunBurnout(commandLine.c_str()));
 }
 #endif

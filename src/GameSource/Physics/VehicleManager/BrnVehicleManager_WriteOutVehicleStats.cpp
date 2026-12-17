@@ -67,7 +67,7 @@
 //             whole image (grep the tree: nothing else assigns those fields).
 //       So while the park stood, a stunt run could never score a DRIFT or a HANDBRAKE TURN, at
 //       all, ever: both gates compared against a permanent 0.0. MEASURED, not argued --
-//       scratchugtestuns\stunt_run_lifecycle60906_094030 (pre-fix): 80 sampled
+//       the recorded pre-fix run sampled 80
 //       [stunt] feed lines, every one `drift=0.000000 hb=0.000000 mask=0`, and ZERO
 //       [stunt] award lines across a full 120 s stunt run driven into handbrake spins and
 //       sustained full-lock drifts on purpose.

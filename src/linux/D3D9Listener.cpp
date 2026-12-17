@@ -1,9 +1,13 @@
 #include <d3d9.h>
 #include <SDL3/SDL.h>
 #include "VulkanBackend.h"
+#include "D3D9Resources.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
+#include <dlfcn.h>
 
 namespace
 {
@@ -58,16 +62,35 @@ namespace
         D3DMATRIX maTransforms[32] = {};
         bool mbInScene = false;
         unsigned mPresents = 0;
+        D3D9SwapChain* mpSwapChain = nullptr;
+        D3D9Surface* mpRenderTarget = nullptr;
+        D3D9Surface* mpDepthStencil = nullptr;
+        IDirect3DVertexDeclaration9* mpVertexDeclaration = nullptr;
+        IDirect3DVertexShader9* mpVertexShader = nullptr;
+        IDirect3DPixelShader9* mpPixelShader = nullptr;
+        float maVertexConstants[256][4] = {};
+        float maPixelConstants[256][4] = {};
 
     public:
         explicit D3D9Device(IDirect3D9* parent) : mpParent(parent)
         {
             mpParent->AddRef();
             FillCaps(&mCaps);
+            D3DPRESENT_PARAMETERS parameters = {};
+            parameters.BackBufferWidth = 1280;
+            parameters.BackBufferHeight = 720;
+            parameters.BackBufferFormat = D3DFMT_X8R8G8B8;
+            mpSwapChain = new D3D9SwapChain(this, parameters);
         }
 
         ~D3D9Device()
         {
+            if (mpSwapChain) mpSwapChain->Release();
+            if (mpRenderTarget) mpRenderTarget->Release();
+            if (mpDepthStencil) mpDepthStencil->Release();
+            if (mpVertexDeclaration) mpVertexDeclaration->Release();
+            if (mpVertexShader) mpVertexShader->Release();
+            if (mpPixelShader) mpPixelShader->Release();
             VulkanBackend::Shutdown();
             mpParent->Release();
         }
@@ -124,6 +147,285 @@ namespace
         UINT GetNumberOfSwapChains() override { return 1; }
         HRESULT Reset(D3DPRESENT_PARAMETERS*) override { return S_OK; }
 
+        HRESULT CreateTexture(UINT width, UINT height, UINT levels, DWORD usage, D3DFORMAT format,
+                              D3DPOOL pool, IDirect3DTexture9** texture, HANDLE*) override
+        {
+            if (!texture || !width || !height) return D3DERR_INVALIDCALL;
+            *texture = new D3D9Texture(this, width, height, levels, usage, format, pool);
+            return S_OK;
+        }
+
+        HRESULT CreateVolumeTexture(UINT width, UINT height, UINT depth, UINT levels, DWORD usage,
+                                    D3DFORMAT format, D3DPOOL pool, IDirect3DVolumeTexture9** texture, HANDLE*) override
+        {
+            if (!texture || !width || !height || !depth) return D3DERR_INVALIDCALL;
+            *texture = new D3D9VolumeTexture(this, width, height, depth, usage, format, pool);
+            return S_OK;
+        }
+
+        HRESULT CreateCubeTexture(UINT edge, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+                                  IDirect3DCubeTexture9** texture, HANDLE*) override
+        {
+            if (!texture || !edge) return D3DERR_INVALIDCALL;
+            *texture = new D3D9CubeTexture(this, edge, usage, format, pool);
+            return S_OK;
+        }
+
+        HRESULT CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf, D3DPOOL pool,
+                                   IDirect3DVertexBuffer9** buffer, HANDLE*) override
+        {
+            if (!buffer || !length) return D3DERR_INVALIDCALL;
+            *buffer = new D3D9VertexBuffer(this, length, usage, fvf, pool);
+            return S_OK;
+        }
+
+        HRESULT CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+                                  IDirect3DIndexBuffer9** buffer, HANDLE*) override
+        {
+            if (!buffer || !length) return D3DERR_INVALIDCALL;
+            *buffer = new D3D9IndexBuffer(this, length, usage, format, pool);
+            return S_OK;
+        }
+
+        HRESULT CreateRenderTarget(UINT width, UINT height, D3DFORMAT format,
+                                   D3DMULTISAMPLE_TYPE multisample, DWORD quality, BOOL lockable,
+                                   IDirect3DSurface9** surface, HANDLE*) override
+        {
+            if (!surface || !width || !height) return D3DERR_INVALIDCALL;
+            *surface = new D3D9Surface(this, nullptr, width, height, format, multisample, quality, lockable);
+            return S_OK;
+        }
+
+        HRESULT CreateDepthStencilSurface(UINT width, UINT height, D3DFORMAT format,
+                                          D3DMULTISAMPLE_TYPE multisample, DWORD quality, BOOL,
+                                          IDirect3DSurface9** surface, HANDLE*) override
+        {
+            if (!surface || !width || !height) return D3DERR_INVALIDCALL;
+            *surface = new D3D9Surface(this, nullptr, width, height, format, multisample, quality, FALSE);
+            return S_OK;
+        }
+
+        HRESULT CreateOffscreenPlainSurface(UINT width, UINT height, D3DFORMAT format, D3DPOOL,
+                                            IDirect3DSurface9** surface, HANDLE*) override
+        {
+            if (!surface || !width || !height) return D3DERR_INVALIDCALL;
+            *surface = new D3D9Surface(this, nullptr, width, height, format, D3DMULTISAMPLE_NONE, 0, TRUE);
+            return S_OK;
+        }
+
+        HRESULT CreateAdditionalSwapChain(D3DPRESENT_PARAMETERS* parameters, IDirect3DSwapChain9** swapChain) override
+        {
+            if (!parameters || !swapChain) return D3DERR_INVALIDCALL;
+            *swapChain = new D3D9SwapChain(this, *parameters);
+            return S_OK;
+        }
+
+        HRESULT GetSwapChain(UINT, IDirect3DSwapChain9** swapChain) override
+        {
+            if (!swapChain) return E_POINTER;
+            mpSwapChain->AddRef();
+            *swapChain = mpSwapChain;
+            return S_OK;
+        }
+
+        HRESULT GetBackBuffer(UINT, UINT, D3DBACKBUFFER_TYPE type, IDirect3DSurface9** surface) override
+        {
+            return mpSwapChain->GetBackBuffer(0, type, surface);
+        }
+
+        HRESULT SetRenderTarget(DWORD, IDirect3DSurface9* target) override
+        {
+            if (mpRenderTarget == target) return S_OK;
+            if (target) target->AddRef();
+            if (mpRenderTarget) mpRenderTarget->Release();
+            mpRenderTarget = static_cast<D3D9Surface*>(target);
+            return S_OK;
+        }
+
+        HRESULT GetRenderTarget(DWORD, IDirect3DSurface9** target) override
+        {
+            if (!target) return E_POINTER;
+            if (mpRenderTarget) mpRenderTarget->AddRef();
+            *target = mpRenderTarget;
+            return S_OK;
+        }
+
+        HRESULT SetDepthStencilSurface(IDirect3DSurface9* target) override
+        {
+            if (mpDepthStencil == target) return S_OK;
+            if (target) target->AddRef();
+            if (mpDepthStencil) mpDepthStencil->Release();
+            mpDepthStencil = static_cast<D3D9Surface*>(target);
+            return S_OK;
+        }
+
+        HRESULT GetDepthStencilSurface(IDirect3DSurface9** target) override
+        {
+            if (!target) return E_POINTER;
+            if (mpDepthStencil) mpDepthStencil->AddRef();
+            *target = mpDepthStencil;
+            return S_OK;
+        }
+
+        HRESULT StretchRect(IDirect3DSurface9* source, const RECT* sourceRect,
+                            IDirect3DSurface9* destination, const RECT* destinationRect,
+                            D3DTEXTUREFILTERTYPE) override
+        {
+            if (!source || !destination) return D3DERR_INVALIDCALL;
+            auto* src = static_cast<D3D9Surface*>(source);
+            auto* dst = static_cast<D3D9Surface*>(destination);
+            D3DSURFACE_DESC srcDesc, dstDesc;
+            src->GetDesc(&srcDesc);
+            dst->GetDesc(&dstDesc);
+            const RECT srcBounds = sourceRect ? *sourceRect : RECT{0, 0, static_cast<LONG>(srcDesc.Width), static_cast<LONG>(srcDesc.Height)};
+            const RECT dstBounds = destinationRect ? *destinationRect : RECT{0, 0, static_cast<LONG>(dstDesc.Width), static_cast<LONG>(dstDesc.Height)};
+            const LONG srcWidth = srcBounds.right - srcBounds.left;
+            const LONG srcHeight = srcBounds.bottom - srcBounds.top;
+            if (srcWidth <= 0 || srcHeight <= 0) return D3DERR_INVALIDCALL;
+            const LONG left = std::max<LONG>(0, dstBounds.left);
+            const LONG top = std::max<LONG>(0, dstBounds.top);
+            const LONG right = std::min(static_cast<LONG>(dstDesc.Width), dstBounds.right);
+            const LONG bottom = std::min(static_cast<LONG>(dstDesc.Height), dstBounds.bottom);
+            for (LONG y = top; y < bottom; ++y)
+            {
+                const LONG srcY = srcBounds.top + (y - dstBounds.top) * srcHeight / (dstBounds.bottom - dstBounds.top);
+                for (LONG x = left; x < right; ++x)
+                {
+                    const LONG srcX = srcBounds.left + (x - dstBounds.left) * srcWidth / (dstBounds.right - dstBounds.left);
+                    if (srcX < 0 || srcY < 0 || srcX >= static_cast<LONG>(srcDesc.Width) || srcY >= static_cast<LONG>(srcDesc.Height)) continue;
+                    std::memcpy(dst->Pixels() + (static_cast<size_t>(y) * dstDesc.Width + x) * 4,
+                                src->Pixels() + (static_cast<size_t>(srcY) * srcDesc.Width + srcX) * 4, 4);
+                }
+            }
+            return S_OK;
+        }
+
+        HRESULT ColorFill(IDirect3DSurface9* surface, const RECT* rect, D3DCOLOR color) override
+        {
+            if (!surface) return D3DERR_INVALIDCALL;
+            auto* target = static_cast<D3D9Surface*>(surface);
+            D3DSURFACE_DESC desc;
+            target->GetDesc(&desc);
+            const RECT bounds = rect ? *rect : RECT{0, 0, static_cast<LONG>(desc.Width), static_cast<LONG>(desc.Height)};
+            const LONG left = std::max<LONG>(0, bounds.left);
+            const LONG top = std::max<LONG>(0, bounds.top);
+            const LONG right = std::min(static_cast<LONG>(desc.Width), bounds.right);
+            const LONG bottom = std::min(static_cast<LONG>(desc.Height), bounds.bottom);
+            for (LONG y = top; y < bottom; ++y)
+                for (LONG x = left; x < right; ++x)
+                    std::memcpy(target->Pixels() + (static_cast<size_t>(y) * desc.Width + x) * 4, &color, 4);
+            return S_OK;
+        }
+
+        HRESULT Clear(DWORD, const D3DRECT*, DWORD flags, D3DCOLOR color, float, DWORD) override
+        {
+            if ((flags & D3DCLEAR_TARGET) && mpRenderTarget)
+                ColorFill(mpRenderTarget, nullptr, color);
+            if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !mpDepthStencil)
+                return D3DERR_INVALIDCALL;
+            return S_OK;
+        }
+
+        HRESULT CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDirect3DVertexDeclaration9** declaration) override
+        {
+            if (!declaration || !elements) return E_POINTER;
+            *declaration = new D3D9Declaration(this, elements);
+            return S_OK;
+        }
+
+        HRESULT CreateVertexShader(const DWORD* bytecode, IDirect3DVertexShader9** shader) override
+        {
+            if (!shader || !bytecode) return E_POINTER;
+            *shader = new D3D9VertexShader(this, bytecode);
+            return S_OK;
+        }
+
+        HRESULT CreatePixelShader(const DWORD* bytecode, IDirect3DPixelShader9** shader) override
+        {
+            if (!shader || !bytecode) return E_POINTER;
+            *shader = new D3D9PixelShader(this, bytecode);
+            return S_OK;
+        }
+
+        HRESULT SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration) override
+        {
+            if (mpVertexDeclaration == declaration) return S_OK;
+            if (declaration) declaration->AddRef();
+            if (mpVertexDeclaration) mpVertexDeclaration->Release();
+            mpVertexDeclaration = declaration;
+            return S_OK;
+        }
+
+        HRESULT GetVertexDeclaration(IDirect3DVertexDeclaration9** declaration) override
+        {
+            if (!declaration) return E_POINTER;
+            if (mpVertexDeclaration) mpVertexDeclaration->AddRef();
+            *declaration = mpVertexDeclaration;
+            return S_OK;
+        }
+
+        HRESULT SetVertexShader(IDirect3DVertexShader9* shader) override
+        {
+            if (mpVertexShader == shader) return S_OK;
+            if (shader) shader->AddRef();
+            if (mpVertexShader) mpVertexShader->Release();
+            mpVertexShader = shader;
+            return S_OK;
+        }
+
+        HRESULT GetVertexShader(IDirect3DVertexShader9** shader) override
+        {
+            if (!shader) return E_POINTER;
+            if (mpVertexShader) mpVertexShader->AddRef();
+            *shader = mpVertexShader;
+            return S_OK;
+        }
+
+        HRESULT SetPixelShader(IDirect3DPixelShader9* shader) override
+        {
+            if (mpPixelShader == shader) return S_OK;
+            if (shader) shader->AddRef();
+            if (mpPixelShader) mpPixelShader->Release();
+            mpPixelShader = shader;
+            return S_OK;
+        }
+
+        HRESULT GetPixelShader(IDirect3DPixelShader9** shader) override
+        {
+            if (!shader) return E_POINTER;
+            if (mpPixelShader) mpPixelShader->AddRef();
+            *shader = mpPixelShader;
+            return S_OK;
+        }
+
+        HRESULT SetVertexShaderConstantF(UINT start, const float* data, UINT count) override
+        {
+            if (!data || start >= 256 || count > 256 - start) return D3DERR_INVALIDCALL;
+            std::memcpy(maVertexConstants[start], data, count * 4 * sizeof(float));
+            return S_OK;
+        }
+
+        HRESULT GetVertexShaderConstantF(UINT start, float* data, UINT count) override
+        {
+            if (!data || start >= 256 || count > 256 - start) return D3DERR_INVALIDCALL;
+            std::memcpy(data, maVertexConstants[start], count * 4 * sizeof(float));
+            return S_OK;
+        }
+
+        HRESULT SetPixelShaderConstantF(UINT start, const float* data, UINT count) override
+        {
+            if (!data || start >= 256 || count > 256 - start) return D3DERR_INVALIDCALL;
+            std::memcpy(maPixelConstants[start], data, count * 4 * sizeof(float));
+            return S_OK;
+        }
+
+        HRESULT GetPixelShaderConstantF(UINT start, float* data, UINT count) override
+        {
+            if (!data || start >= 256 || count > 256 - start) return D3DERR_INVALIDCALL;
+            std::memcpy(data, maPixelConstants[start], count * 4 * sizeof(float));
+            return S_OK;
+        }
+
         HRESULT BeginScene() override
         {
             if (mbInScene) return D3DERR_INVALIDCALL;
@@ -142,7 +444,13 @@ namespace
         {
             if (mbInScene) return D3DERR_INVALIDCALL;
             if (mPresents++ == 0) SDL_Log("[d3d9] listener reached first Vulkan Present");
-            return VulkanBackend::Present() ? S_OK : D3DERR_NOTAVAILABLE;
+            IDirect3DSurface9* backBuffer = nullptr;
+            if (FAILED(mpSwapChain->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer))) return D3DERR_NOTAVAILABLE;
+            D3DSURFACE_DESC desc;
+            backBuffer->GetDesc(&desc);
+            const bool presented = VulkanBackend::Present(static_cast<D3D9Surface*>(backBuffer)->Pixels(), desc.Width, desc.Height);
+            backBuffer->Release();
+            return presented ? S_OK : D3DERR_NOTAVAILABLE;
         }
 
         HRESULT SetRenderState(D3DRENDERSTATETYPE state, DWORD value) override
@@ -309,8 +617,34 @@ namespace
     };
 }
 
-extern "C" IDirect3D9* Direct3DCreate9(UINT)
+extern "C" IDirect3D9* Direct3DCreate9(UINT sdkVersion)
 {
+    using CreateFunction = IDirect3D9* (*)(UINT);
+    static CreateFunction create = reinterpret_cast<CreateFunction>([] {
+        void* library = dlopen("vendor/dxvk/libdxvk_d3d9.so", RTLD_NOW | RTLD_LOCAL);
+        if (!library)
+        {
+            SDL_Log("[d3d9] DXVK unavailable, using fallback backend: %s", dlerror());
+            return static_cast<void*>(nullptr);
+        }
+        return dlsym(library, "Direct3DCreate9");
+    }());
+    const char* renderer = std::getenv("B5Render");
+    const bool useDxvk = !renderer || std::strcmp(renderer, "native") != 0;
+    if (useDxvk && create)
+    {
+        if (!std::getenv("DXVK_WSI_DRIVER")) setenv("DXVK_WSI_DRIVER", "SDL3", 0);
+        try
+        {
+            IDirect3D9* dxvk = create(sdkVersion);
+            if (dxvk) return dxvk;
+        }
+        catch (const std::exception& error)
+        {
+            SDL_Log("[d3d9] DXVK initialization failed: %s", error.what());
+        }
+        SDL_Log("[d3d9] DXVK rejected SDK %u, using fallback backend", sdkVersion);
+    }
     return new D3D9Adapter;
 }
 

@@ -45,13 +45,22 @@ struct WSADATA
     char* lpVendorInfo;
 };
 
-inline int WSAStartup(uint16_t, WSADATA*) { return 0; }
+inline int WSAStartup(uint16_t version, WSADATA* data)
+{
+    if (data)
+    {
+        data->wVersion = version;
+        data->wHighVersion = version;
+    }
+    return 0;
+}
 inline int WSACleanup() { return 0; }
 inline int WSAGetLastError() { return errno; }
 inline int closesocket(SOCKET socket) { return close(socket); }
 
 inline int ioctlsocket(SOCKET socket, long command, u_long* parameter)
 {
+    if (command == 0x8004667e) command = FIONBIO;
     return ioctl(socket, command, parameter);
 }
 
@@ -70,5 +79,6 @@ inline int WSAIoctl(SOCKET, unsigned long command, void*, unsigned long, void*, 
 inline int setsockopt(SOCKET socket, int level, int option, const char* value, int length)
 {
     if (option == SO_EXCLUSIVEADDRUSE) return 0;
+    if (option == 4) option = SO_REUSEADDR;
     return ::setsockopt(socket, level, option, static_cast<const void*>(value), static_cast<socklen_t>(length));
 }

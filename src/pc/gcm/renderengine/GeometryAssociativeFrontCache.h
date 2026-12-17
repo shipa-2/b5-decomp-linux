@@ -36,7 +36,7 @@ public:
         if (lrSet.muGeneration != luGeneration) return nullptr;
         unsigned luCandidates = Matches(lrSet, Tag(luHash));
         while (luCandidates) {
-            unsigned long luWay;
+            unsigned luWay;
             _BitScanForward(&luWay, luCandidates);
             const auto& lrEntry = maEntries[luIndex * 4 + luWay];
             if (lEqual(lrEntry)) return &lrEntry;
@@ -53,7 +53,7 @@ public:
             _mm_store_si128(reinterpret_cast<__m128i*>(lrSet.mauTags), _mm_setzero_si128());
         }
         const unsigned luEmpty = Matches(lrSet, 0);
-        unsigned long luWay;
+        unsigned luWay;
         if (luEmpty) _BitScanForward(&luWay, luEmpty);
         else { luWay = lrSet.muNext; lrSet.muNext = (lrSet.muNext + 1) & 3u; }
         maEntries[luIndex * 4 + luWay] = lrEntry;

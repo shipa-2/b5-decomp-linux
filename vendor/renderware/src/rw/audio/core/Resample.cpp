@@ -354,11 +354,15 @@ int Resample::Process(Resample *self, AudioProcessContext *ctx, bool /*discontin
 
         // Whatever the kernel did not consume becomes this channel's history for next frame.
         luResidual = luTotalInput - luWholeConsumed;
-        if (luResidual != 0)
+        const u32 luHistoryToKeep = luResidual < KU_MAX_RESAMPLE_HISTORY
+            ? luResidual : static_cast<u32>(KU_MAX_RESAMPLE_HISTORY);
+        if (luHistoryToKeep != 0)
         {
-            std::memcpy(lpChannelHistory, lpScratch + luWholeConsumed,
-                        sizeof(f32) * luResidual);                    // _blkmov
+            std::memcpy(lpChannelHistory,
+                        lpScratch + luWholeConsumed + luResidual - luHistoryToKeep,
+                        sizeof(f32) * luHistoryToKeep);
         }
+        luResidual = luHistoryToKeep;
     }
 
     self->mCurrentHistorySamples = static_cast<u8>(luResidual);  // stb +0x48

@@ -108,7 +108,7 @@ namespace CgsNetwork
     }
 }
 
-#if !defined(_WIN64)
+#if !defined(B5_HOST_X64)
 static_assert(sizeof(CgsNetwork::DirtySock::ConnApiUserInfoT) == 0x90, "ConnApiUserInfoT is 0x90 console bytes");
 static_assert(sizeof(CgsNetwork::DirtySock::ConnApiClientT) == 0xBC, "ConnApiClientT is 0xBC console bytes");
 #endif

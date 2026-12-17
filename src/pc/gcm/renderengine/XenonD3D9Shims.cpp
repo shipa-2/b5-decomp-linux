@@ -11523,9 +11523,10 @@ namespace renderengine
 // it hands the microcode block back to the GPU resource heap; the PC build
 // creates its shaders through the device instead, so the block it would release
 // does not exist here.
-namespace renderengine { struct ProgramBufferData; }
+namespace renderengine { struct ProgramBufferData;
 void ProgramBuffer_ReleaseResource(renderengine::ProgramBufferData* /*lpData*/)
 {
+}
 }
 
 // =================================================================================================

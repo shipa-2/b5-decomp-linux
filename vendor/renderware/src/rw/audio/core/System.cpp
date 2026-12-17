@@ -101,7 +101,8 @@ u32 GetCpuCycle()
     // product uses 128 bits; its quotient is always less than luTicksPerSecond.
     const u32 luWholeTicks = static_cast<u32>(luCounter / luFrequency) * luTicksPerSecond;
     u64 luHigh, luRemainder;
-    const u64 luLow = _umul128(luCounter % luFrequency, luTicksPerSecond, &luHigh);
+    const u64 luLow = _umul128(luCounter % luFrequency, luTicksPerSecond,
+                               reinterpret_cast<unsigned long long*>(&luHigh));
     const u64 luFractionTicks = _udiv128(luHigh, luLow, luFrequency, &luRemainder);
     return luWholeTicks + static_cast<u32>(luFractionTicks);
 }

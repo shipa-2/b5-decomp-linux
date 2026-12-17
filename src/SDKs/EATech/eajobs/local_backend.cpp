@@ -445,8 +445,7 @@ namespace LocalBackend
     {
         // Atomically take the next submission id (X360 increments the +0x598 counter
         // under the masked reservation and keeps the post-increment value).
-        u64 luSubmissionId = static_cast<u64>(_InterlockedIncrement64(
-            reinterpret_cast<volatile __int64*>(&mSubmissionCounter)));
+        u64 luSubmissionId = __atomic_add_fetch(&mSubmissionCounter, 1, __ATOMIC_SEQ_CST);
 
         LARGE_INTEGER lStartTick;
         QueryPerformanceCounter(&lStartTick);

@@ -10,7 +10,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <dirent.h>
 #include <dlfcn.h>
+#include <execinfo.h>
 #include <fcntl.h>
 #include <fstream>
 #include <limits.h>
@@ -107,7 +109,43 @@ namespace
     {
         std::string result = path ? path : "";
         std::replace(result.begin(), result.end(), '\\', '/');
-        return result;
+        struct stat status;
+        if (result.empty() || stat(result.c_str(), &status) == 0) return result;
+
+        std::string resolved = result.front() == '/' ? "/" : ".";
+        size_t offset = result.front() == '/' ? 1 : 0;
+        while (offset < result.size())
+        {
+            const size_t separator = result.find('/', offset);
+            const std::string component = result.substr(offset, separator == std::string::npos
+                ? std::string::npos : separator - offset);
+            const std::string prefix = resolved == "." || resolved == "/" ? resolved : resolved + "/";
+            const std::string exact = prefix == "." ? "./" + component : prefix + component;
+            if (stat(exact.c_str(), &status) == 0)
+                resolved = exact;
+            else
+            {
+                DIR* directory = opendir(resolved.c_str());
+                bool found = false;
+                if (directory)
+                {
+                    while (dirent* entry = readdir(directory))
+                    {
+                        if (strcasecmp(entry->d_name, component.c_str()) == 0)
+                        {
+                            resolved = prefix == "." ? std::string("./") + entry->d_name : prefix + entry->d_name;
+                            found = true;
+                            break;
+                        }
+                    }
+                    closedir(directory);
+                }
+                if (!found) resolved = exact;
+            }
+            if (separator == std::string::npos) break;
+            offset = separator + 1;
+        }
+        return resolved.front() == '/' ? resolved : resolved.substr(2);
     }
 
     int OpenFlags(DWORD access, DWORD disposition)
@@ -189,6 +227,13 @@ namespace
         std::replace(safe.begin(), safe.end(), '/', '_');
         return "/tmp/" + safe + ".lock";
     }
+}
+
+LPCSTR B5NativePath(LPCSTR path)
+{
+    static thread_local std::string resolved;
+    resolved = NativePath(path);
+    return resolved.c_str();
 }
 
 DWORD GetLastError() { return glLastError; }
@@ -651,7 +696,17 @@ DWORD ResumeThread(HANDLE handle)
 
 BOOL TryEnterCriticalSection(CRITICAL_SECTION* criticalSection)
 {
-    return pthread_mutex_trylock(criticalSection) == 0 ? TRUE : FALSE;
+    const pthread_t self = pthread_self();
+    if (criticalSection->mOwner.load(std::memory_order_relaxed) == self)
+    {
+        criticalSection->mRecursion.fetch_add(1, std::memory_order_relaxed);
+        return TRUE;
+    }
+    pthread_t expected = 0;
+    if (!criticalSection->mOwner.compare_exchange_strong(expected, self,
+        std::memory_order_acquire, std::memory_order_relaxed)) return FALSE;
+    criticalSection->mRecursion.store(1, std::memory_order_relaxed);
+    return TRUE;
 }
 
 void GetSystemTime(SYSTEMTIME* systemTime)
@@ -872,4 +927,46 @@ BOOL FreeLibrary(HMODULE module)
 void* GetProcAddress(HMODULE module, LPCSTR procName)
 {
     return module && procName ? dlsym(module, procName) : nullptr;
+}
+
+USHORT CaptureStackBackTrace(DWORD skip, DWORD capacity, PVOID* backTrace, DWORD* backTraceHash)
+{
+    if (!backTrace || capacity == 0) return 0;
+    const int count = backtrace(backTrace, static_cast<int>(capacity + skip));
+    const USHORT captured = count > static_cast<int>(skip)
+        ? static_cast<USHORT>(count - static_cast<int>(skip)) : 0;
+    if (captured) std::memmove(backTrace, backTrace + skip, captured * sizeof(PVOID));
+    if (backTraceHash) *backTraceHash = 0;
+    return captured;
+}
+
+BOOL PostMessageW(HWND window, UINT type, WPARAM wParam, LPARAM lParam)
+{
+    MSG message = {};
+    message.hwnd = window;
+    message.message = type;
+    message.wParam = wParam;
+    message.lParam = lParam;
+    LinuxQueueMessage(message);
+    return TRUE;
+}
+
+UINT MapVirtualKeyW(UINT code, UINT)
+{
+    return code;
+}
+
+extern "C" unsigned int _controlfp(unsigned int value, unsigned int mask)
+{
+    unsigned short control = 0;
+    __asm__ volatile("fnstcw %0" : "=m"(control));
+    const unsigned short updated = static_cast<unsigned short>((control & ~mask) | (value & mask));
+    __asm__ volatile("fldcw %0" : : "m"(updated));
+    return control;
+}
+
+long RtlDeleteCriticalSection(void* criticalSection)
+{
+    DeleteCriticalSection(static_cast<CRITICAL_SECTION*>(criticalSection));
+    return 0;
 }

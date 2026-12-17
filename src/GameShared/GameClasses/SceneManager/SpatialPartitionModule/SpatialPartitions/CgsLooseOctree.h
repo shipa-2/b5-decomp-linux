@@ -228,6 +228,7 @@ namespace CgsSceneManager
     struct LooseOctree : public SpatialPartition
     {
         LooseOctree();
+        ~LooseOctree() override {}
 
         // DWARF CgsLooseOctree.h:163-165 -- one entry of the free-node-group pool: the index of the first of the
         // four consecutive nodes it hands out (Construct @0x828C9DD8..0x828C9DFC seeds entry g with 1 + 4*g, `sth`).
@@ -249,6 +250,7 @@ namespace CgsSceneManager
         // allocator (a 16-byte-aligned main-memory block).
         static void* operator new(size_t luSize, rw::IResourceAllocator* lpAllocator);
         static void  operator delete(void*, rw::IResourceAllocator*) {}
+        static void  operator delete(void*) {}
 
         // ---- SpatialPartition virtuals (X360 vtable slots in CgsSpatialPartition.h) ----
         virtual void Construct(SpatialPartitionConstructParams* lpParams,

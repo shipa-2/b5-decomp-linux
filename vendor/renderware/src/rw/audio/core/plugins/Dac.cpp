@@ -138,7 +138,7 @@ namespace
 // core-namespace free function; its only ARTIST consumer is XenonDownMix, so it is
 // homed here.
 // =====================================================================================
-f32 *ClipFloats(f32 *apValues, f32 afMin, f32 afMax, int aiCount)
+[[gnu::weak]] f32 *ClipFloats(f32 *apValues, f32 afMin, f32 afMax, int aiCount)
 {
     f32 *lpValue = apValues;
     f32 *lpEnd = apValues + aiCount;

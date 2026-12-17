@@ -164,9 +164,9 @@ void CgsSystem::HardwareInit::RequestShutdown()
 void CgsSystem::HardwareInit::InitializeHardware(const char* commandLine)
 {
     gMainThreadId = GetCurrentThreadId();
-    if (!SDL_Init(SDL_INIT_VIDEO))
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
     {
-        std::fprintf(stderr, "SDL_Init(SDL_INIT_VIDEO) failed: %s\n", SDL_GetError());
+        std::fprintf(stderr, "SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) failed: %s\n", SDL_GetError());
         std::exit(1);
     }
 

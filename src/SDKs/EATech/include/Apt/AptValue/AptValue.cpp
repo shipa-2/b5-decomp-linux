@@ -361,7 +361,7 @@ void AptValue::Release()
         return;
 
     // ON the GC thread: tear down now. OFF the GC thread: try the deferred vector.
-    if (gAptRenderThreadId == EA::Thread::GetThreadId())
+    if (reinterpret_cast<EA::Thread::ThreadId>(gAptRenderThreadId) == EA::Thread::GetThreadId())
     {
         ForceDelete();                 // X360 beq cr6, loc_82AE32C0 -> slot +0x2C
         return;

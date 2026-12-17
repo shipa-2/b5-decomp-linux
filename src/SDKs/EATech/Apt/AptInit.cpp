@@ -361,18 +361,18 @@ int AptSetSimulationThreadID(int /*a1*/)
 {
     AptThreadIdLock_Acquire();                 // FLAG PC-platform leaf: interrupt-masked TAS elided (single-threaded)
     EA::Thread::ThreadId id = EA::Thread::GetThreadId();
-    gAptSimThreadId = id;                       // dword_8324E500 = result
+    gAptSimThreadId = id;
     AptThreadIdLock_Release();
-    return static_cast<int>(reinterpret_cast<intptr_t>(id));
+    return static_cast<int>(id);
 }
 
 int AptSetRenderThreadID(int /*a1*/)
 {
     AptThreadIdLock_Acquire();                 // FLAG PC-platform leaf: interrupt-masked TAS elided (single-threaded)
     EA::Thread::ThreadId id = EA::Thread::GetThreadId();
-    gAptRenderThreadId = id;                    // dword_8324E504 = result
+    gAptRenderThreadId = reinterpret_cast<void*>(static_cast<uintptr_t>(id));
     AptThreadIdLock_Release();
-    return static_cast<int>(reinterpret_cast<intptr_t>(id));
+    return static_cast<int>(id);
 }
 
 // ===========================================================================

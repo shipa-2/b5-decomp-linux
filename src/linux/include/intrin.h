@@ -30,3 +30,16 @@ inline long _InterlockedCompareExchange(volatile long* destination, long exchang
                                 __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     return comparand;
 }
+
+inline long _InterlockedExchangeAdd(volatile long* target, long value)
+{
+    return __atomic_fetch_add(target, value, __ATOMIC_SEQ_CST);
+}
+
+inline std::uint64_t _udiv128(std::uint64_t high, std::uint64_t low, std::uint64_t divisor,
+                              std::uint64_t* remainder)
+{
+    const unsigned __int128 dividend = (static_cast<unsigned __int128>(high) << 64) | low;
+    *remainder = static_cast<std::uint64_t>(dividend % divisor);
+    return static_cast<std::uint64_t>(dividend / divisor);
+}

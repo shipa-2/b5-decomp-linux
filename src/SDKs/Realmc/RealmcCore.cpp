@@ -680,7 +680,7 @@ ResponsePtr IRunnableTask::SendMessage(const MessagePtr& rMessage, u32* lpuSentT
     {
         lResponse = mpMessageQueue->SendMessage(rMessage);
         if (lpuSentTime)
-            *lpuSentTime = static_cast<u32>(EA::Thread::GetThreadTime());
+            *lpuSentTime = static_cast<u32>(EA_THREADTIME_AS_INT64(EA::Thread::GetThreadTime()));
     }
     return lResponse;
 }

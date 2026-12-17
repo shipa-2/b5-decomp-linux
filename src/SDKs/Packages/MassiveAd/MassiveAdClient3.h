@@ -60,7 +60,7 @@
 
 #include <cstddef>
 
-struct _RTL_CRITICAL_SECTION;
+#include <Windows.h>
 
 // Case-insensitive equality of two names (each at most 128 characters): 0 when equal, -1 when
 // either is null, -2 when the lengths differ, else the strncmp of the lower-cased copies.
@@ -302,7 +302,7 @@ public:
 
 private:
     // The embedded host critical section, viewed through its OS type.
-    _RTL_CRITICAL_SECTION* GetOsCriticalSection();
+    CRITICAL_SECTION* GetOsCriticalSection();
 
     MassiveCriticalSectionStorage mCriticalSection; // +0x14 (RTL_CRITICAL_SECTION)
     char*                         mpcSectionName;    // +0x30 (section-name copy, or 0)

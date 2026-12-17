@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace VulkanBackend
@@ -30,6 +31,52 @@ namespace VulkanBackend
         VkFormat gFormat = VK_FORMAT_B8G8R8A8_UNORM;
         bool gInitialized = false;
         bool gHasSubmission = false;
+        VkBuffer gUploadBuffer = VK_NULL_HANDLE;
+        VkDeviceMemory gUploadMemory = VK_NULL_HANDLE;
+        void* gpUploadMapping = nullptr;
+        VkDeviceSize gUploadCapacity = 0;
+
+        bool PrepareUpload(VkDeviceSize size)
+        {
+            if (size <= gUploadCapacity) return true;
+            if (gpUploadMapping) vkUnmapMemory(gDevice, gUploadMemory);
+            if (gUploadBuffer) vkDestroyBuffer(gDevice, gUploadBuffer, nullptr);
+            if (gUploadMemory) vkFreeMemory(gDevice, gUploadMemory, nullptr);
+            gUploadBuffer = VK_NULL_HANDLE;
+            gUploadMemory = VK_NULL_HANDLE;
+            gpUploadMapping = nullptr;
+            gUploadCapacity = 0;
+
+            VkBufferCreateInfo buffer = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+            buffer.size = size;
+            buffer.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+            buffer.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+            if (vkCreateBuffer(gDevice, &buffer, nullptr, &gUploadBuffer) != VK_SUCCESS) return false;
+            VkMemoryRequirements requirements;
+            vkGetBufferMemoryRequirements(gDevice, gUploadBuffer, &requirements);
+            VkPhysicalDeviceMemoryProperties properties;
+            vkGetPhysicalDeviceMemoryProperties(gPhysicalDevice, &properties);
+            uint32_t memoryType = UINT32_MAX;
+            const VkMemoryPropertyFlags wanted = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            for (uint32_t index = 0; index < properties.memoryTypeCount; ++index)
+            {
+                if ((requirements.memoryTypeBits & (1u << index)) &&
+                    (properties.memoryTypes[index].propertyFlags & wanted) == wanted)
+                {
+                    memoryType = index;
+                    break;
+                }
+            }
+            if (memoryType == UINT32_MAX) return false;
+            VkMemoryAllocateInfo allocate = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            allocate.allocationSize = requirements.size;
+            allocate.memoryTypeIndex = memoryType;
+            if (vkAllocateMemory(gDevice, &allocate, nullptr, &gUploadMemory) != VK_SUCCESS) return false;
+            if (vkBindBufferMemory(gDevice, gUploadBuffer, gUploadMemory, 0) != VK_SUCCESS) return false;
+            if (vkMapMemory(gDevice, gUploadMemory, 0, size, 0, &gpUploadMapping) != VK_SUCCESS) return false;
+            gUploadCapacity = size;
+            return true;
+        }
 
         bool CreateSwapchain(SDL_Window* window)
         {
@@ -156,9 +203,13 @@ namespace VulkanBackend
         return true;
     }
 
-    bool Present()
+    bool Present(const void* pixels, unsigned width, unsigned height)
     {
         if (!gInitialized) return false;
+        const bool hasPixels = pixels && width && height;
+        const VkDeviceSize uploadSize = static_cast<VkDeviceSize>(width) * height * 4;
+        if (hasPixels && !PrepareUpload(uploadSize)) return false;
+        if (hasPixels) std::memcpy(gpUploadMapping, pixels, uploadSize);
         if (gHasSubmission)
         {
             vkWaitForFences(gDevice, 1, &gFence, VK_TRUE, UINT64_MAX);
@@ -179,9 +230,20 @@ namespace VulkanBackend
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         vkCmdPipelineBarrier(gCommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
-        const VkClearColorValue clear = {{0.025f, 0.04f, 0.08f, 1.0f}};
         const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        vkCmdClearColorImage(gCommandBuffer, gImages[gImageIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+        if (hasPixels)
+        {
+            VkBufferImageCopy copy = {};
+            copy.imageExtent = {width, height, 1};
+            copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            vkCmdCopyBufferToImage(gCommandBuffer, gUploadBuffer, gImages[gImageIndex],
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+        }
+        else
+        {
+            const VkClearColorValue clear = {{0.025f, 0.04f, 0.08f, 1.0f}};
+            vkCmdClearColorImage(gCommandBuffer, gImages[gImageIndex], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clear, 1, &range);
+        }
         barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -208,6 +270,13 @@ namespace VulkanBackend
     void Shutdown()
     {
         if (gDevice) vkDeviceWaitIdle(gDevice);
+        if (gpUploadMapping) vkUnmapMemory(gDevice, gUploadMemory);
+        if (gUploadBuffer) vkDestroyBuffer(gDevice, gUploadBuffer, nullptr);
+        if (gUploadMemory) vkFreeMemory(gDevice, gUploadMemory, nullptr);
+        gpUploadMapping = nullptr;
+        gUploadBuffer = VK_NULL_HANDLE;
+        gUploadMemory = VK_NULL_HANDLE;
+        gUploadCapacity = 0;
         for (VkImageView view : gImageViews) vkDestroyImageView(gDevice, view, nullptr);
         gImageViews.clear();
         if (gSwapchain) vkDestroySwapchainKHR(gDevice, gSwapchain, nullptr);

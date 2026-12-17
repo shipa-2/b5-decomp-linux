@@ -18,7 +18,7 @@ namespace Attrib
     // The GetDatabasePrivate() seam (attribclassprivate.h:94; friend of Database).
     // X360 inline: read off_83011BC4 (sThis) then its +4 mPrivates, asserting the
     // database is initialized first (same assert as Database::Get).
-    DatabasePrivate* GetDatabasePrivate()
+    [[gnu::weak]] DatabasePrivate* GetDatabasePrivate()
     {
         CGS_ASSERT(Database::sThis != nullptr, "Attribute database not initialized.");
         return const_cast<DatabasePrivate*>(&Database::sThis->mPrivates);

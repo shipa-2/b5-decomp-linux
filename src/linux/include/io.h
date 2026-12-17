@@ -13,6 +13,8 @@
 #define _O_EXCL O_EXCL
 #define _O_BINARY 0
 #define _O_TEXT 0
+#define _S_IWRITE 0x0080
+#define _S_IREAD 0x0100
 
 #define _open open
 #define _close close

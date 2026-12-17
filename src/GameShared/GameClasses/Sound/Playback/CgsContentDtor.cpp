@@ -17,10 +17,19 @@
 #include "GameShared/GameClasses/Sound/Playback/CgsVoice.h"
 #include "rw/rwcore_structs.h"
 
+#include <mutex>
+#include <unordered_map>
+
 namespace CgsSound
 {
 namespace Playback
 {
+    namespace
+    {
+        std::mutex gAllocationMutex;
+        std::unordered_map<void*, Factory*> gAllocators;
+    }
+
     void* Content::operator new(size_t luClientSize, Factory& arFactory,
                                 const ContentSpec& /*akrContentSpec*/)
     {
@@ -36,14 +45,42 @@ namespace Playback
 
         rw::Resource lResource = arFactory.GetEnvironment().GetAllocator()->DoAllocate(
             reinterpret_cast<const rw::ResourceDescriptor&>(lDescriptor), "Content");
-        return lResource.m_baseResources[0];
+        void* memory = lResource.m_baseResources[0];
+        if (memory)
+        {
+            std::lock_guard lock(gAllocationMutex);
+            gAllocators[memory] = &arFactory;
+        }
+        return memory;
     }
 
     void Content::operator delete(void* lpMemory, Factory& arFactory,
                                   const ContentSpec& /*akrContentSpec*/)
     {
         if (lpMemory)
+        {
+            {
+                std::lock_guard lock(gAllocationMutex);
+                gAllocators.erase(lpMemory);
+            }
             arFactory.GetEnvironment().GetAllocator()->Free(lpMemory);
+        }
+    }
+
+    void Content::operator delete(void* lpMemory)
+    {
+        if (!lpMemory) return;
+        Factory* factory = nullptr;
+        {
+            std::lock_guard lock(gAllocationMutex);
+            const auto allocator = gAllocators.find(lpMemory);
+            if (allocator != gAllocators.end())
+            {
+                factory = allocator->second;
+                gAllocators.erase(allocator);
+            }
+        }
+        if (factory) factory->GetEnvironment().GetAllocator()->Free(lpMemory);
     }
 
     Content::~Content()

@@ -11,6 +11,7 @@
 #include "GameShared/GameClasses/System/Resource/CgsResourceIdList.h"    // ResourceIdList (acquire-list payload)
 #include "GameShared/GameClasses/System/Resource/CgsResourcePtr.h"       // ResourcePtr<ResourceIdList>
 #include "GameShared/GameClasses/System/Resource/CgsResourceIdListResourceType.h"
+#include <cstdio>
 #include <new>
 #include "pc/gcm/renderengine/FrameProfile.h"
 
@@ -458,6 +459,15 @@ namespace CgsResource
         Entry* lpListEntry = (liListPoolIndex >= 0)
             ? maPools[liListPoolIndex].FindResource(lpRequest->mListResourceId, false, 2, 0)
             : 0;
+        if (!lpListEntry)
+        {
+            char lacMessage[160];
+            std::snprintf(lacMessage, sizeof(lacMessage),
+                "[resource-list] MISSING pool=%d poolIndex=%d list=%016llX maxHandles=%d\n",
+                lpRequest->miPoolId, liListPoolIndex,
+                static_cast<unsigned long long>(lpRequest->mListResourceId.GetHash()), lpRequest->miMaxHandles);
+            CgsDev::Log::WriteToLog(lacMessage);
+        }
         // X360 line 1377, message "Failed to find list resouce " << id [sic -- the console's own
         // spelling; the streamed id is dropped from the stringized condition per house convention].
         CGS_ASSERT(lpListEntry != 0, "Failed to find list resouce ");

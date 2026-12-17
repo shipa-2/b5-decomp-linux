@@ -105,7 +105,8 @@ namespace Playback
         // the spec allocator's DoAllocate ("Environment", align 4).
         void* operator new(size_t luSize, const EnvironmentSpec& lrSpec);
         void operator delete(void* lpMemory, rw::IResourceAllocator* lpAllocator);   // h:495
-        void operator delete(void* lpMemory, const EnvironmentSpec& lrSpec);         // h:163
+        void operator delete(void* lpMemory, const EnvironmentSpec& lrSpec);
+        void operator delete(void* lpMemory);         // h:163
         void* Allocate(u32 lu32Size, u32 lu32Alignment, const char* lpcName);
         void Free(void* lpMemory);
         static Handle<Environment> Create(const EnvironmentSpec& lrSpec);

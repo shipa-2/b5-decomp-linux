@@ -114,6 +114,7 @@ namespace Playback
                                   const ContentSpec& akrContentSpec);
         static void operator delete(void* lpMemory, Factory& arFactory,
                                     const ContentSpec& akrContentSpec);
+        static void operator delete(void* lpMemory);
 
         Content(Factory& lFactory, const ContentSpec& lContentSpec, u32 lu32Ident);
         virtual ~Content();

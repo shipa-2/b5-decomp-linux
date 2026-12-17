@@ -555,6 +555,7 @@ template void PathLine<3u>::Update(f32, f32);
 
 // @ 0x82690D40 -- FindResult timestamp comparator (std::sort predicate). 2-arg / no-this leaf:
 //   lhz timestamps, subfc/subfe/clrlwi == (left.mTimeStamp < right.mTimeStamp).
+template<>
 bool SelectionHistory<512u, u16, u16, 65536ull>::LessThanTimeStamp(
     const SelectionHistory<512u, u16, u16, 65536ull>::FindResult& lkrLeft,
     const SelectionHistory<512u, u16, u16, 65536ull>::FindResult& lkrRight)
@@ -569,6 +570,7 @@ bool SelectionHistory<512u, u16, u16, 65536ull>::LessThanTimeStamp(
 // 0x826C5B1C rldicl -> the OLD seed's high word, 0x826C5B2C clrlwi 23 -> & 0x1FF, i.e. % 512 with
 // the constant luMod = (KU_SIZE - 1) - 0 + 1 (so no "luMod > 0" assert); the step is stored at
 // 0x826C5B44. The (0, KU_SIZE) spelling only gave % 512 while RandomUInt(min, max) was one short.
+template<>
 void SelectionHistory<512u, u16, u16, 65536ull>::Randomize(unsigned int luSeed)
 {
     mRandom.SetSeed(luSeed);
@@ -594,6 +596,7 @@ void SelectionHistory<512u, u16, u16, 65536ull>::Randomize(unsigned int luSeed)
 // @ 0x826DC9C8 -- default ctor: clear the running timestamp and the whole history table, then
 // default-prime the embedded Random (X360 inlines Random::Construct) and reshuffle via Randomize
 // with the fixed 0xDEADF00D seed literal. CONFIDENCE medium (shares the inlined-PRNG caveat).
+template<>
 SelectionHistory<512u, u16, u16, 65536ull>::SelectionHistory()
 {
     mCurrentTimeStamp = 0;
@@ -610,6 +613,7 @@ SelectionHistory<512u, u16, u16, 65536ull>::SelectionHistory()
 // @ 0x826C6800 -- stamp maHistory[lSelection] with the current monotonic timestamp and advance
 // it; re-randomise when the timestamp is about to wrap (mCurrentTimeStamp == 0xFFFE). The asm's
 // CgsDev::Assert trio collapses to one CGS_ASSERT (path + line-number args dropped).
+template<>
 void SelectionHistory<512u, u16, u16, 65536ull>::Update(u16 lSelection)
 {
     CGS_ASSERT(lSelection < KU_SIZE, "lSelection < KU_SIZE");
