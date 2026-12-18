@@ -70,12 +70,21 @@ namespace
         IDirect3DPixelShader9* mpPixelShader = nullptr;
         float maVertexConstants[256][4] = {};
         float maPixelConstants[256][4] = {};
+        DWORD mFvf = 0;
+        std::vector<D3DVERTEXELEMENT9> mFvfElements;
+        IDirect3DVertexBuffer9* mpStream0 = nullptr;
+        UINT mStream0Offset = 0;
+        UINT mStream0Stride = 0;
+        IDirect3DIndexBuffer9* mpIndexBuffer = nullptr;
 
     public:
         explicit D3D9Device(IDirect3D9* parent) : mpParent(parent)
         {
             mpParent->AddRef();
             FillCaps(&mCaps);
+            maRenderState[D3DRS_COLORWRITEENABLE] = 0x0000000f;
+            mViewport = {0, 0, 1280, 720, 0.0f, 1.0f};
+            mScissor = {0, 0, 1280, 720};
             D3DPRESENT_PARAMETERS parameters = {};
             parameters.BackBufferWidth = 1280;
             parameters.BackBufferHeight = 720;
@@ -91,6 +100,10 @@ namespace
             if (mpVertexDeclaration) mpVertexDeclaration->Release();
             if (mpVertexShader) mpVertexShader->Release();
             if (mpPixelShader) mpPixelShader->Release();
+            if (mpStream0) mpStream0->Release();
+            if (mpIndexBuffer) mpIndexBuffer->Release();
+            for (IDirect3DBaseTexture9*& texture : maTextures)
+                if (texture) texture->Release();
             VulkanBackend::Shutdown();
             mpParent->Release();
         }
@@ -239,6 +252,18 @@ namespace
             if (target) target->AddRef();
             if (mpRenderTarget) mpRenderTarget->Release();
             mpRenderTarget = static_cast<D3D9Surface*>(target);
+            if (!target || mpRenderTarget == mpSwapChain->BackBuffer())
+            {
+                VulkanBackend::SetRenderTarget(nullptr);
+            }
+            else
+            {
+                D3DSURFACE_DESC desc;
+                mpRenderTarget->GetDesc(&desc);
+                const VulkanBackend::TextureBinding binding = {mpRenderTarget->GpuIdentity(), nullptr,
+                    desc.Width, desc.Height, static_cast<uint32_t>(desc.Format), 0};
+                VulkanBackend::SetRenderTarget(&binding);
+            }
             return S_OK;
         }
 
@@ -321,9 +346,208 @@ namespace
         {
             if ((flags & D3DCLEAR_TARGET) && mpRenderTarget)
                 ColorFill(mpRenderTarget, nullptr, color);
+            if (flags & D3DCLEAR_TARGET)
+                return VulkanBackend::Clear(color, true) ? S_OK : D3DERR_NOTAVAILABLE;
             if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !mpDepthStencil)
                 return D3DERR_INVALIDCALL;
             return S_OK;
+        }
+
+        HRESULT SetFVF(DWORD fvf) override
+        {
+            mFvf = fvf;
+            if (mpVertexDeclaration) { mpVertexDeclaration->Release(); mpVertexDeclaration = nullptr; }
+            mFvfElements.clear();
+            uint16_t offset = 0;
+            const DWORD position = fvf & D3DFVF_POSITION_MASK;
+            if (position == D3DFVF_XYZRHW)
+            {
+                mFvfElements.push_back({0, offset, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_POSITIONT, 0});
+                offset += 16;
+            }
+            else if (position == D3DFVF_XYZ || position == D3DFVF_XYZW)
+            {
+                mFvfElements.push_back({0, offset, position == D3DFVF_XYZ ? D3DDECLTYPE_FLOAT3 : D3DDECLTYPE_FLOAT4,
+                                        0, D3DDECLUSAGE_POSITION, 0});
+                offset += position == D3DFVF_XYZ ? 12 : 16;
+            }
+            else if (position >= D3DFVF_XYZB1 && position <= D3DFVF_XYZB5)
+            {
+                const uint8_t weights = static_cast<uint8_t>((position - D3DFVF_XYZB1) / 2 + 1);
+                mFvfElements.push_back({0, offset, weights == 1 ? D3DDECLTYPE_FLOAT1 : weights == 2 ? D3DDECLTYPE_FLOAT2
+                    : weights == 3 ? D3DDECLTYPE_FLOAT3 : D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_POSITION, 0});
+                offset += weights * 4;
+                mFvfElements.push_back({0, offset, (fvf & D3DFVF_LASTBETA_D3DCOLOR) ? D3DDECLTYPE_D3DCOLOR : D3DDECLTYPE_UBYTE4,
+                                        0, D3DDECLUSAGE_BLENDINDICES, 0});
+                offset += 4;
+            }
+            if (fvf & D3DFVF_NORMAL)
+            {
+                mFvfElements.push_back({0, offset, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_NORMAL, 0});
+                offset += 12;
+            }
+            if (fvf & D3DFVF_PSIZE)
+            {
+                mFvfElements.push_back({0, offset, D3DDECLTYPE_FLOAT1, 0, D3DDECLUSAGE_PSIZE, 0});
+                offset += 4;
+            }
+            if (fvf & D3DFVF_DIFFUSE)
+            {
+                mFvfElements.push_back({0, offset, D3DDECLTYPE_D3DCOLOR, 0, D3DDECLUSAGE_COLOR, 0});
+                offset += 4;
+            }
+            if (fvf & D3DFVF_SPECULAR)
+            {
+                mFvfElements.push_back({0, offset, D3DDECLTYPE_D3DCOLOR, 0, D3DDECLUSAGE_COLOR, 1});
+                offset += 4;
+            }
+            const uint32_t texCount = (fvf & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT;
+            for (uint32_t index = 0; index < texCount; ++index)
+            {
+                const uint32_t format = (fvf >> (index * 2 + 16)) & 0x3;
+                mFvfElements.push_back({0, offset, format == 0 ? D3DDECLTYPE_FLOAT2 : format == 1 ? D3DDECLTYPE_FLOAT3
+                    : format == 2 ? D3DDECLTYPE_FLOAT4 : D3DDECLTYPE_FLOAT1, 0, D3DDECLUSAGE_TEXCOORD,
+                    static_cast<uint8_t>(index)});
+                offset += (format == 0 ? 2 : format == 1 ? 3 : format == 2 ? 4 : 1) * 4;
+            }
+            mFvfElements.push_back(D3DDECL_END());
+            return S_OK;
+        }
+
+        HRESULT GetFVF(DWORD* fvf) override
+        {
+            if (!fvf) return E_POINTER;
+            *fvf = mFvf;
+            return S_OK;
+        }
+
+        const std::vector<D3DVERTEXELEMENT9>* ActiveElements() const
+        {
+            if (mpVertexDeclaration)
+                return &static_cast<D3D9Declaration*>(mpVertexDeclaration)->Elements();
+            return mFvfElements.empty() ? nullptr : &mFvfElements;
+        }
+
+        HRESULT DrawPrimitiveUP(D3DPRIMITIVETYPE primitiveType, UINT primitiveCount, const void* data, UINT stride) override
+        {
+            if (!data || !primitiveCount || !stride) return D3DERR_INVALIDCALL;
+            VulkanBackend::DrawCall call = {};
+            call.vertexSpirv = mpVertexShader ? &static_cast<D3D9VertexShader*>(mpVertexShader)->Spirv() : nullptr;
+            call.pixelSpirv = mpPixelShader ? &static_cast<D3D9PixelShader*>(mpPixelShader)->Spirv() : nullptr;
+            call.vertexBytecode = mpVertexShader ? &static_cast<D3D9VertexShader*>(mpVertexShader)->Bytecode() : nullptr;
+            call.vertexSignatures = mpVertexShader ? &static_cast<D3D9VertexShader*>(mpVertexShader)->Signatures() : nullptr;
+            call.pixelSignatures = mpPixelShader ? &static_cast<D3D9PixelShader*>(mpPixelShader)->Signatures() : nullptr;
+            call.elements = ActiveElements();
+            call.vertexConstants = maVertexConstants;
+            call.pixelConstants = maPixelConstants;
+            call.renderStates = maRenderState;
+            call.primitiveType = primitiveType;
+            call.primitiveCount = primitiveCount;
+            call.data = data;
+            call.stride = stride;
+            call.viewport = mViewport;
+            call.scissor = mScissor;
+            for (uint32_t stage = 0; stage < 16; ++stage)
+            {
+                if (!maTextures[stage] || maTextures[stage]->GetType() != D3DRTYPE_TEXTURE) continue;
+                const auto* texture = static_cast<const D3D9Texture*>(maTextures[stage]);
+                call.textures[stage] = {texture, texture->Pixels(), texture->Width(), texture->Height(),
+                    static_cast<uint32_t>(texture->Format()), texture->Revision()};
+            }
+            return VulkanBackend::Draw(call) ? S_OK : D3DERR_NOTAVAILABLE;
+        }
+
+        HRESULT DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE primitiveType, UINT, UINT, UINT primitiveCount,
+                                       const void* indexData, D3DFORMAT indexFormat, const void* data, UINT stride) override
+        {
+            if (!indexData || !data || !primitiveCount || !stride) return D3DERR_INVALIDCALL;
+            const UINT indexCount = primitiveType == D3DPT_TRIANGLELIST ? primitiveCount * 3
+                : primitiveType == D3DPT_TRIANGLESTRIP ? primitiveCount + 2 : primitiveCount + 1;
+            std::vector<uint8_t> expanded(static_cast<size_t>(indexCount) * stride);
+            for (UINT index = 0; index < indexCount; ++index)
+            {
+                const UINT vertex = indexFormat == D3DFMT_INDEX16
+                    ? static_cast<const uint16_t*>(indexData)[index]
+                    : static_cast<const uint32_t*>(indexData)[index];
+                std::memcpy(expanded.data() + static_cast<size_t>(index) * stride,
+                            static_cast<const uint8_t*>(data) + static_cast<size_t>(vertex) * stride, stride);
+            }
+            return DrawPrimitiveUP(primitiveType, primitiveCount, expanded.data(), stride);
+        }
+
+        HRESULT SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride) override
+        {
+            if (stream != 0) return S_OK;
+            if (mpStream0 == buffer) { mStream0Offset = offset; mStream0Stride = stride; return S_OK; }
+            if (buffer) buffer->AddRef();
+            if (mpStream0) mpStream0->Release();
+            mpStream0 = buffer;
+            mStream0Offset = offset;
+            mStream0Stride = stride;
+            return S_OK;
+        }
+
+        HRESULT GetStreamSource(UINT stream, IDirect3DVertexBuffer9** buffer, UINT* offset, UINT* stride) override
+        {
+            if (!buffer || stream != 0) return D3DERR_INVALIDCALL;
+            if (mpStream0) mpStream0->AddRef();
+            *buffer = mpStream0;
+            if (offset) *offset = mStream0Offset;
+            if (stride) *stride = mStream0Stride;
+            return S_OK;
+        }
+
+        HRESULT SetIndices(IDirect3DIndexBuffer9* buffer) override
+        {
+            if (mpIndexBuffer == buffer) return S_OK;
+            if (buffer) buffer->AddRef();
+            if (mpIndexBuffer) mpIndexBuffer->Release();
+            mpIndexBuffer = buffer;
+            return S_OK;
+        }
+
+        HRESULT GetIndices(IDirect3DIndexBuffer9** buffer) override
+        {
+            if (!buffer) return E_POINTER;
+            if (mpIndexBuffer) mpIndexBuffer->AddRef();
+            *buffer = mpIndexBuffer;
+            return S_OK;
+        }
+
+        HRESULT DrawPrimitive(D3DPRIMITIVETYPE primitiveType, UINT startVertex, UINT primitiveCount) override
+        {
+            if (!mpStream0 || !mStream0Stride) return D3DERR_INVALIDCALL;
+            const auto* vb = static_cast<D3D9VertexBuffer*>(mpStream0);
+            const size_t offset = static_cast<size_t>(mStream0Offset) + static_cast<size_t>(startVertex) * mStream0Stride;
+            if (offset > vb->Size()) return D3DERR_INVALIDCALL;
+            return DrawPrimitiveUP(primitiveType, primitiveCount, vb->Data() + offset, mStream0Stride);
+        }
+
+        HRESULT DrawIndexedPrimitive(D3DPRIMITIVETYPE primitiveType, INT baseVertexIndex, UINT, UINT,
+                                     UINT startIndex, UINT primitiveCount) override
+        {
+            if (!mpStream0 || !mpIndexBuffer || !mStream0Stride) return D3DERR_INVALIDCALL;
+            const auto* vb = static_cast<D3D9VertexBuffer*>(mpStream0);
+            const auto* ib = static_cast<D3D9IndexBuffer*>(mpIndexBuffer);
+            const UINT indexCount = primitiveType == D3DPT_TRIANGLELIST ? primitiveCount * 3
+                : primitiveType == D3DPT_TRIANGLESTRIP ? primitiveCount + 2 : primitiveCount + 1;
+            const bool is16 = ib->IndexFormat() == D3DFMT_INDEX16;
+            const size_t indexBytes = is16 ? 2 : 4;
+            if (static_cast<size_t>(startIndex) * indexBytes + static_cast<size_t>(indexCount) * indexBytes > ib->Size())
+                return D3DERR_INVALIDCALL;
+            const BYTE* indices = ib->Data() + static_cast<size_t>(startIndex) * indexBytes;
+            const UINT maxVertices = (vb->Size() - std::min<UINT>(vb->Size(), mStream0Offset)) / mStream0Stride;
+            std::vector<uint8_t> expanded(static_cast<size_t>(indexCount) * mStream0Stride);
+            for (UINT index = 0; index < indexCount; ++index)
+            {
+                const INT raw = is16 ? reinterpret_cast<const uint16_t*>(indices)[index]
+                                     : static_cast<INT>(reinterpret_cast<const uint32_t*>(indices)[index]);
+                const int64_t vertex = static_cast<int64_t>(baseVertexIndex) + raw;
+                if (vertex < 0 || static_cast<UINT>(vertex) >= maxVertices) continue;
+                std::memcpy(expanded.data() + static_cast<size_t>(index) * mStream0Stride,
+                            vb->Data() + mStream0Offset + static_cast<size_t>(vertex) * mStream0Stride, mStream0Stride);
+            }
+            return DrawPrimitiveUP(primitiveType, primitiveCount, expanded.data(), mStream0Stride);
         }
 
         HRESULT CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDirect3DVertexDeclaration9** declaration) override
@@ -353,6 +577,7 @@ namespace
             if (declaration) declaration->AddRef();
             if (mpVertexDeclaration) mpVertexDeclaration->Release();
             mpVertexDeclaration = declaration;
+            if (declaration) mFvf = 0;
             return S_OK;
         }
 

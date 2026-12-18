@@ -22,32 +22,28 @@
 #include "D3D9PixelShader9.inc"
 #include "D3D9SwapChain9.inc"
 
-inline std::vector<DWORD> D3D9TranslateShader(const std::vector<DWORD>& bytecode)
+#include "D3D9ShaderCompiler.h"
+
+inline UINT D3D9SurfacePitch(UINT width, D3DFORMAT format)
 {
-    vkd3d_shader_spirv_target_info target = {};
-    target.type = VKD3D_SHADER_STRUCTURE_TYPE_SPIRV_TARGET_INFO;
-    target.environment = VKD3D_SHADER_SPIRV_ENVIRONMENT_VULKAN_1_0;
-    vkd3d_shader_compile_info compile = {};
-    compile.type = VKD3D_SHADER_STRUCTURE_TYPE_COMPILE_INFO;
-    compile.next = &target;
-    compile.source.code = bytecode.data();
-    compile.source.size = bytecode.size() * sizeof(DWORD);
-    compile.source_type = VKD3D_SHADER_SOURCE_D3D_BYTECODE;
-    compile.target_type = VKD3D_SHADER_TARGET_SPIRV_BINARY;
-    compile.log_level = VKD3D_SHADER_LOG_WARNING;
-    vkd3d_shader_code output = {};
-    char* messages = nullptr;
-    const int result = vkd3d_shader_compile(&compile, &output, &messages);
-    if (messages)
+    switch (format)
     {
-        std::fprintf(stderr, "[vkd3d-shader] %s\n", messages);
-        vkd3d_shader_free_messages(messages);
+    case D3DFMT_DXT1: return ((width + 3) / 4) * 8;
+    case D3DFMT_DXT3:
+    case D3DFMT_DXT5: return ((width + 3) / 4) * 16;
+    default: return width * 4;
     }
-    if (result < 0) return {};
-    const auto* words = static_cast<const DWORD*>(output.code);
-    std::vector<DWORD> spirv(words, words + output.size / sizeof(DWORD));
-    vkd3d_shader_free_shader_code(&output);
-    return spirv;
+}
+
+inline size_t D3D9SurfaceSize(UINT width, UINT height, D3DFORMAT format)
+{
+    switch (format)
+    {
+    case D3DFMT_DXT1:
+    case D3DFMT_DXT3:
+    case D3DFMT_DXT5: return static_cast<size_t>(D3D9SurfacePitch(width, format)) * ((height + 3) / 4);
+    default: return static_cast<size_t>(width) * height * 4;
+    }
 }
 
 class D3D9Surface final : public StubIDirect3DSurface9
@@ -61,7 +57,7 @@ class D3D9Surface final : public StubIDirect3DSurface9
 public:
     D3D9Surface(IDirect3DDevice9* device, IUnknown* container, UINT width, UINT height,
                 D3DFORMAT format, D3DMULTISAMPLE_TYPE multisample, DWORD quality, BOOL lockable)
-        : mpDevice(device), mpContainer(container), mPixels(static_cast<std::size_t>(width) * height * 4)
+        : mpDevice(device), mpContainer(container), mPixels(D3D9SurfaceSize(width, height, format))
     {
         if (mpDevice) mpDevice->AddRef();
         if (mpContainer) mpContainer->AddRef();
@@ -143,6 +139,7 @@ public:
 
     BYTE* Pixels() { return mPixels.data(); }
     const BYTE* Pixels() const { return mPixels.data(); }
+    const void* GpuIdentity() const { return mpContainer ? static_cast<const void*>(mpContainer) : static_cast<const void*>(this); }
 
     HRESULT LockRect(D3DLOCKED_RECT* locked, const RECT* rect, DWORD) override
     {
@@ -150,8 +147,22 @@ public:
         if (rect && (rect->left < 0 || rect->top < 0 || rect->right > static_cast<LONG>(mDesc.Width)
             || rect->bottom > static_cast<LONG>(mDesc.Height) || rect->right < rect->left || rect->bottom < rect->top))
             return D3DERR_INVALIDCALL;
-        locked->Pitch = static_cast<INT>(mDesc.Width * 4);
-        locked->pBits = rect ? mPixels.data() + (static_cast<size_t>(rect->top) * mDesc.Width + rect->left) * 4 : mPixels.data();
+        locked->Pitch = static_cast<INT>(D3D9SurfacePitch(mDesc.Width, mDesc.Format));
+        if (!rect)
+        {
+            locked->pBits = mPixels.data();
+            return S_OK;
+        }
+        if (mDesc.Format == D3DFMT_DXT1 || mDesc.Format == D3DFMT_DXT3 || mDesc.Format == D3DFMT_DXT5)
+        {
+            const UINT blockBytes = mDesc.Format == D3DFMT_DXT1 ? 8 : 16;
+            locked->pBits = mPixels.data() + static_cast<size_t>(rect->top / 4) * locked->Pitch
+                + (rect->left / 4) * blockBytes;
+        }
+        else
+        {
+            locked->pBits = mPixels.data() + (static_cast<size_t>(rect->top) * mDesc.Width + rect->left) * 4;
+        }
         return S_OK;
     }
 
@@ -166,6 +177,7 @@ class D3D9Texture final : public StubIDirect3DTexture9
     IDirect3DDevice9* mpDevice;
     D3DSURFACE_DESC mDesc = {};
     D3D9Surface* mpSurface;
+    uint64_t mRevision = 1;
 
 public:
     D3D9Texture(IDirect3DDevice9* device, UINT width, UINT height, UINT levels,
@@ -184,6 +196,7 @@ public:
 
     ~D3D9Texture()
     {
+        VulkanBackend::ReleaseTexture(this);
         mpSurface->Release();
         if (mpDevice) mpDevice->Release();
     }
@@ -251,8 +264,14 @@ public:
     {
         return mpSurface->LockRect(locked, rect, flags);
     }
-    HRESULT UnlockRect(UINT) override { return mpSurface->UnlockRect(); }
-    HRESULT AddDirtyRect(const RECT*) override { return S_OK; }
+    HRESULT UnlockRect(UINT) override { ++mRevision; return mpSurface->UnlockRect(); }
+    HRESULT AddDirtyRect(const RECT*) override { ++mRevision; return S_OK; }
+
+    const BYTE* Pixels() const { return mpSurface->Pixels(); }
+    UINT Width() const { return mDesc.Width; }
+    UINT Height() const { return mDesc.Height; }
+    D3DFORMAT Format() const { return mDesc.Format; }
+    uint64_t Revision() const { return mRevision; }
 };
 
 class D3D9CubeTexture final : public StubIDirect3DCubeTexture9
@@ -463,6 +482,8 @@ public:
         *count = static_cast<UINT>(mElements.size());
         return S_OK;
     }
+
+    const std::vector<D3DVERTEXELEMENT9>& Elements() const { return mElements; }
 };
 
 class D3D9VertexBuffer final : public StubIDirect3DVertexBuffer9
@@ -532,6 +553,9 @@ public:
         *desc = mDesc;
         return S_OK;
     }
+
+    const BYTE* Data() const { return mData.data(); }
+    UINT Size() const { return static_cast<UINT>(mData.size()); }
 };
 
 class D3D9IndexBuffer final : public StubIDirect3DIndexBuffer9
@@ -600,6 +624,10 @@ public:
         *desc = mDesc;
         return S_OK;
     }
+
+    const BYTE* Data() const { return mData.data(); }
+    UINT Size() const { return static_cast<UINT>(mData.size()); }
+    D3DFORMAT IndexFormat() const { return mDesc.Format; }
 };
 
 class D3D9VertexShader final : public StubIDirect3DVertexShader9
@@ -608,20 +636,26 @@ class D3D9VertexShader final : public StubIDirect3DVertexShader9
     IDirect3DDevice9* mpDevice;
     std::vector<DWORD> mBytecode;
     std::vector<DWORD> mSpirv;
+    vkd3d_shader_scan_signature_info mSignatures = {};
 
 public:
     explicit D3D9VertexShader(IDirect3DDevice9* device, const DWORD* bytecode) : mpDevice(device)
     {
         if (mpDevice) mpDevice->AddRef();
-        do
+        if (D3D9CopyShaderBytecode(bytecode, mBytecode))
         {
-            mBytecode.push_back(*bytecode);
-            if ((*bytecode & 0xffff) == 0xfffe) bytecode += *bytecode >> 16;
-        } while (*bytecode++ != 0xffff);
-        mSpirv = D3D9TranslateShader(mBytecode);
+            D3D9ScanShaderSignatures(mBytecode, mSignatures);
+            mSpirv = D3D9TranslateShader(mBytecode, false);
+        }
     }
     const std::vector<DWORD>& Spirv() const { return mSpirv; }
-    ~D3D9VertexShader() { if (mpDevice) mpDevice->Release(); }
+    const std::vector<DWORD>& Bytecode() const { return mBytecode; }
+    const vkd3d_shader_scan_signature_info& Signatures() const { return mSignatures; }
+    ~D3D9VertexShader()
+    {
+        vkd3d_shader_free_scan_signature_info(&mSignatures);
+        if (mpDevice) mpDevice->Release();
+    }
     HRESULT QueryInterface(REFIID iid, void** object) override
     {
         if (!object) return E_POINTER;
@@ -665,20 +699,26 @@ class D3D9PixelShader final : public StubIDirect3DPixelShader9
     IDirect3DDevice9* mpDevice;
     std::vector<DWORD> mBytecode;
     std::vector<DWORD> mSpirv;
+    vkd3d_shader_scan_signature_info mSignatures = {};
 
 public:
     explicit D3D9PixelShader(IDirect3DDevice9* device, const DWORD* bytecode) : mpDevice(device)
     {
         if (mpDevice) mpDevice->AddRef();
-        do
+        if (D3D9CopyShaderBytecode(bytecode, mBytecode))
         {
-            mBytecode.push_back(*bytecode);
-            if ((*bytecode & 0xffff) == 0xfffe) bytecode += *bytecode >> 16;
-        } while (*bytecode++ != 0xffff);
-        mSpirv = D3D9TranslateShader(mBytecode);
+            D3D9ScanShaderSignatures(mBytecode, mSignatures);
+            mSpirv = D3D9TranslateShader(mBytecode, true);
+        }
     }
     const std::vector<DWORD>& Spirv() const { return mSpirv; }
-    ~D3D9PixelShader() { if (mpDevice) mpDevice->Release(); }
+    const std::vector<DWORD>& Bytecode() const { return mBytecode; }
+    const vkd3d_shader_scan_signature_info& Signatures() const { return mSignatures; }
+    ~D3D9PixelShader()
+    {
+        vkd3d_shader_free_scan_signature_info(&mSignatures);
+        if (mpDevice) mpDevice->Release();
+    }
     HRESULT QueryInterface(REFIID iid, void** object) override
     {
         if (!object) return E_POINTER;
@@ -761,6 +801,7 @@ public:
         return VulkanBackend::Present(mpBackBuffer->Pixels(), desc.Width, desc.Height) ? S_OK : D3DERR_NOTAVAILABLE;
     }
     HRESULT GetFrontBufferData(IDirect3DSurface9*) override { return E_NOTIMPL; }
+    D3D9Surface* BackBuffer() const { return mpBackBuffer; }
     HRESULT GetBackBuffer(UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9** surface) override
     {
         if (!surface) return E_POINTER;
