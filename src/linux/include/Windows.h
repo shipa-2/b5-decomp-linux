@@ -656,11 +656,7 @@ inline void InitializeCriticalSection(CRITICAL_SECTION* lpCriticalSection)
     lpCriticalSection->mRecursion.store(0, std::memory_order_relaxed);
 }
 
-inline long RtlInitializeCriticalSection(void* lpCriticalSection)
-{
-    InitializeCriticalSection(static_cast<CRITICAL_SECTION*>(lpCriticalSection));
-    return 0;
-}
+long RtlInitializeCriticalSection(void* lpCriticalSection);
 
 inline void DeleteCriticalSection(CRITICAL_SECTION*)
 {
@@ -683,10 +679,7 @@ inline void EnterCriticalSection(CRITICAL_SECTION* lpCriticalSection)
     lpCriticalSection->mRecursion.store(1, std::memory_order_relaxed);
 }
 
-inline void RtlEnterCriticalSection(void* lpCriticalSection)
-{
-    EnterCriticalSection(static_cast<CRITICAL_SECTION*>(lpCriticalSection));
-}
+void RtlEnterCriticalSection(void* lpCriticalSection);
 
 inline void LeaveCriticalSection(CRITICAL_SECTION* lpCriticalSection)
 {
@@ -694,10 +687,7 @@ inline void LeaveCriticalSection(CRITICAL_SECTION* lpCriticalSection)
         lpCriticalSection->mOwner.store(0, std::memory_order_release);
 }
 
-inline void RtlLeaveCriticalSection(void* lpCriticalSection)
-{
-    LeaveCriticalSection(static_cast<CRITICAL_SECTION*>(lpCriticalSection));
-}
+void RtlLeaveCriticalSection(void* lpCriticalSection);
 
 inline BOOL QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount)
 {

@@ -86,7 +86,8 @@ namespace CgsSystem
             for (int index = 0; index < frames * 2; ++index)
             {
                 const f32 mixed = static_cast<f32>(gPrimary[index]) / 32768.0f + gEngine[index];
-                gOutput[index] = static_cast<s16>(std::clamp(mixed, -1.0f, 1.0f) * 32767.0f);
+                const f32 saturated = std::isfinite(mixed) ? std::clamp(mixed, -1.0f, 1.0f) : 0.0f;
+                gOutput[index] = static_cast<s16>(saturated * 32767.0f);
             }
             SDL_PutAudioStreamData(gpStream, gOutput.data(), additional);
             {

@@ -1256,7 +1256,8 @@ namespace CgsSceneManager
         // [DIAG culling wave]
         {
             static s32 siDiag = 0;
-            if ((siDiag++ % 240) == 0 && CgsDev::Log::gpDebugPrint != 0)
+            static const bool sbDiag = std::getenv("BRN_PROP_DIAG") != nullptr;
+            if (sbDiag && (siDiag++ % 240) == 0 && CgsDev::Log::gpDebugPrint != 0)
             {
                 *CgsDev::Log::gpDebugPrint
                     << "[culling-diag] octree root subtree=" << static_cast<s32>(mpRootNode->muSubTreeEntityCount)

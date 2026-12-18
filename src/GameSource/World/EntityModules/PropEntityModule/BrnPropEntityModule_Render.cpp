@@ -1040,6 +1040,7 @@ PropEntityModule::GenerateDispatchLists(
 
     // ---- [DIAG prop-render wave 2026-08-12] THE SUBMISSION WITNESS -----------
     // ⛔ DELETE-WHEN props are confirmed on screen.
+    // Opt in with BRN_PROP_DIAG=1.
     // Answers the one question boot verification needs: did anything reach GDL object list
     // 11 at all, and if not, was the visible-id array empty or was every prop dropped for
     // want of a graphics record? Latched on the (visible, submitted) pair, not on a
@@ -1049,7 +1050,8 @@ PropEntityModule::GenerateDispatchLists(
     // (63k lines in one 200 s boot). The main view keeps its change-latched witness; each
     // env-map list gets ONE line, the first time it submits anything -- which is the fact a boot
     // needs ("props reach the face lists"), without a per-frame log.
-    if ( CgsDev::Log::gpDebugPrint != 0 )
+    static const bool sbSubmissionDiag = getenv("BRN_PROP_DIAG") != 0;
+    if ( sbSubmissionDiag && CgsDev::Log::gpDebugPrint != 0 )
     {
         static s32  siLastVisible   = -1;
         static s32  siLastSubmitted = -1;

@@ -39,6 +39,28 @@ static void Check(bool good, const char* label) {
     ++checks;
     if (!good) { ++failures; std::printf("FAIL %s\n",label); }
 }
+static void InfiniteBarrierCheck() {
+    EA::Thread::Barrier barrier(nullptr, false);
+    const EA::Thread::BarrierParameters parameters(2, true);
+    Check(barrier.Init(&parameters), "infinite barrier initializes");
+    std::atomic<bool> entered{false}, finished{false};
+    std::atomic<int> result{-999};
+    std::atomic<unsigned> elapsed{0};
+    std::thread waiter([&] {
+        const DWORD begin = GetTickCount();
+        entered = true;
+        result = barrier.Wait();
+        elapsed = GetTickCount() - begin;
+        finished = true;
+    });
+    while (!entered) std::this_thread::yield();
+    Sleep(50);
+    Check(!finished, "infinite barrier blocks until the second arrival");
+    const int mainResult = barrier.Wait();
+    waiter.join();
+    Check(finished && elapsed >= 40, "infinite barrier resumes only after release");
+    Check(mainResult >= 0 && result >= 0, "infinite barrier returns a successful rendezvous");
+}
 namespace CgsDev {
 namespace Log { DebugPrint* gpDebugPrint = nullptr; void WriteToLog(const char*) {} }
 namespace Message { u64 gxMessageFilterFlags = 0; }
@@ -209,6 +231,7 @@ struct AssertingCallbacks : CgsSystem::IThreadClass {
     void RenderAssert(const AssertData*) override {}
 };
 int main() {
+    InfiniteBarrierCheck();
     ownerThread=GetCurrentThreadId();
     CgsDev::Assert::Construct();
     std::atomic<bool> finished{false};

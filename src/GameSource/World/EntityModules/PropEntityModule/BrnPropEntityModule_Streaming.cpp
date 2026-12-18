@@ -409,11 +409,8 @@ namespace BrnWorld
     // NOT touched by this function -- an easy mis-read, because Hex-Rays prints both
     // bases as `8 * (idx + <constant>)`.
     //
-    // ONE OMITTED DEAD STORE: the asm zeroes stack var_E0 at 0x82308360 and again at
-    // 0x8230842C under `if ( mbResetPropPosition )`. var_E0 is never read anywhere in
-    // the function (verified by grepping the whole listing), so it is a local the
-    // optimiser could not eliminate; it is not reproduced, and no behaviour depends on
-    // it. The mbResetPropPosition READ is therefore the only surviving trace.
+    // ARTIST clears the target list again at 0x8230842C when mbResetPropPosition is set.
+    // Loaded zones therefore drain one per frame while the reset holds.
     // ========================================================================
     void PropEntityModule::UpdateInstanceStreaming(
             const PropInstancesNeededForZoneQueue* lpNeeded,
@@ -444,10 +441,10 @@ namespace BrnWorld
         // ---- [B] what SHOULD be resident this frame ----------------------------
         PropZonesSet lTargetZones;
         GenerateTargetList( lpNeeded, lTargetZones );
-
-        // See the banner's OMITTED DEAD STORE note -- this read is all that is left of
-        // the console's dead `if ( mbResetPropPosition ) <local> = 0;`.
-        (void)mbResetPropPosition;
+        if ( mbResetPropPosition )
+        {
+            lTargetZones.Clear();
+        }
 
         // ---- [C] tripwire: the loaded set and the zone manager must agree -------
         for ( u32 luLoaded = 0; luLoaded < mLoadedZones.GetLength(); ++luLoaded )

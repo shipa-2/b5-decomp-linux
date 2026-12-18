@@ -665,9 +665,11 @@ namespace BrnResource
             ++miNumAllocatorCreationRequests;
 
             rw::BaseResourceDescriptors<5> lWanted, lCarve;
+            // RWAC's console heap is sized for 32-bit plugin and voice objects.
+            const u32 luHostHeadroom = lrDef.miBankId == 24 ? 2u : 1u;
             for (u32 lu = 0; lu < 5; ++lu)
             {
-                lWanted.m_baseResourceDescriptors[lu].m_size      = lrDef.mauSize[lu];
+                lWanted.m_baseResourceDescriptors[lu].m_size      = lrDef.mauSize[lu] * luHostHeadroom;
                 lWanted.m_baseResourceDescriptors[lu].m_alignment = lrDef.mauAlign[lu];
             }
             rw::core::GeneralResourceAllocator::GetResourceDescriptor(&lCarve, &lWanted);
@@ -677,7 +679,7 @@ namespace BrnResource
             bool lbAllocOk = true;
             for (u32 lu = 0; lu < rw::KU_RESOURCE_LANE_COUNT; ++lu)
             {
-                lCapacity.m_baseResourceDescriptors[lu].m_size      = lrDef.mauSize[lu];
+                lCapacity.m_baseResourceDescriptors[lu].m_size      = lrDef.mauSize[lu] * luHostHeadroom;
                 lCapacity.m_baseResourceDescriptors[lu].m_alignment = lrDef.mauAlign[lu];
                 lRes.m_baseResources[lu] = 0;
                 if (lCarve.m_baseResourceDescriptors[lu].m_size == 0)

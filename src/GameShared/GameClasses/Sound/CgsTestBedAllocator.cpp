@@ -380,6 +380,14 @@ namespace TestBed
             u8* lpMemory = static_cast<u8*>(lResource.m_baseResources[0]);
             if (!lpMemory)
             {
+                char lacFailure[512];
+                std::snprintf(lacFailure, sizeof(lacFailure),
+                    "[sound-allocator] OUT_OF_MEMORY allocator=%s allocation=%s requested=%u alignment=%u live_bytes=%llu\n",
+                    mpcName ? mpcName : "<unnamed>", lpcName ? lpcName : "<unnamed>",
+                    lrDescriptor.m_baseResourceDescriptors[0].m_size,
+                    lrDescriptor.m_baseResourceDescriptors[0].m_alignment,
+                    static_cast<unsigned long long>(muBytesAllocated));
+                CgsDev::Log::WriteToLogEmergency(lacFailure);
                 if ((CgsDev::Message::gxMessageFilterFlags & 1) != 0)
                 {
                     *CgsDev::Log::gpDebugPrint << "Ran out of memory. "
@@ -405,6 +413,10 @@ namespace TestBed
                            << " Allocator ran out of memory. QA!!! Copy the whole allocation dump list!!!!";
                 CgsDev::Assert::FireAssert(lacMessageBuffer, __FILE__, __LINE__);
                 CgsDev::Assert::EndAssert();
+                mbAllocEntered = false;
+                if (mbEnableThreadSafety)
+                    mMutex.Unlock();
+                return lResource;
             }
 
             u8* lpvClientAddress = lpMemory + sizeof(Header);

@@ -1,6 +1,6 @@
 [submodule "vendor/EAThread"]
 	path = vendor/EAThread
-	url = https://github.com/BPDecomp/EAThread
+	url = https://github.com/shipa-2/EAThread.git
 [submodule "vendor/EASTL"]
 	path = vendor/EASTL
 	url = https://github.com/BurnoutDecomp/EASTL.git

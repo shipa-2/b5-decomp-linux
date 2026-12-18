@@ -111,12 +111,14 @@ void cParticleRender::Dispatch(renderengine::VertexBuffer* apVertexBuffer,
                                renderengine::TextureState* apDepthTextureState)
 {
     // [lionfx] FLAG PC bring-up diagnostic -- the DRAW half's witness (see Render's twin). It
+    // Enable with BRN_LIONFX_DIAG=1.
     // says how many batches actually reached the device this frame; a non-zero Render count with
     // a zero batch count is a vertex-buffer problem, and the two lines separate those.
     {
+        static const bool sbDiag = std::getenv("BRN_LIONFX_DIAG") != nullptr;
         static u32 suLastBatches = 0xFFFFFFFFu;
         const u32 luBatches = arBatchArray.GetLength();
-        if (luBatches != suLastBatches)
+        if (sbDiag && luBatches != suLastBatches)
         {
             suLastBatches = luBatches;
             char lacMsg[160];
@@ -654,11 +656,12 @@ void cParticleRender::Render(EffectsVertexBufferLocked& arVertexBuffer,
     // the emitters were missing, culled, or drawn with zero particles -- three different bugs
     // that all look identical in a screenshot. DELETE with the boost-exhaust bring-up.
     {
+        static const bool sbDiag = std::getenv("BRN_LIONFX_DIAG") != nullptr;
         static u32 suLastLive = 0xFFFFFFFFu;
         static u32 suLastRendered = 0xFFFFFFFFu;
         static u32 suLastParticles = 0xFFFFFFFFu;
-        if (luLive != suLastLive || luRendered != suLastRendered
-            || mParticlesRenderedCount != suLastParticles)
+        if (sbDiag && (luLive != suLastLive || luRendered != suLastRendered
+            || mParticlesRenderedCount != suLastParticles))
         {
             suLastLive = luLive;
             suLastRendered = luRendered;

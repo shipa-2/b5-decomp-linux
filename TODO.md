@@ -12,20 +12,43 @@
 - `INTRO.VP6` is temporarily replaced with the short EA HD clip; the long clip is preserved as `INTRO_ORIGINAL.VP6`.
 - EAThread layout assertions match across the library and game objects. Recursive mutex release and repeated thread-wrapper registration are corrected.
 - `WORLDCOL.BIN` supplies all 396 collision lists. World streaming reaches thousands of mesh submissions.
+- Fixed the Linux EAThread infinite barrier wait: `kTimeoutNone` now uses `pthread_cond_wait` instead of passing its invalid sentinel nanoseconds to `pthread_cond_timedwait`. The old path returned `EINVAL` immediately, so the dispatch worker free-ran, causing parallel-only slowdown, duplicate dispatches, buffer recycling, and profiling assertions. A native CPU regression blocked for the full 50 ms before release and passed 256 further cycles. The temporary read-lease and GPU-publication workarounds were removed; original frame ownership is restored.
+- Rebuilt the four loading-screen DDS files with the new C++ `tools/decode_x360_dxt5.cpp`. The noise band was baked into `car.dds`: ARTIST addresses had been applied to a different USA executable. Correct USA VAs are arrow `0x828ADF00`, car `0x828B1F00`, English text `0x82AB1F00` (512x128 source placed at destination row 29 in a 512x512 texture), and box `0x82AC1F00`. Offline decoded-image checks passed, and the user confirmed the corrected city/loading artwork in-game. The text offset now matches the renderer's rows-29..86 sampling window.
+- Checked the original BurnoutDecomp repository: `dev` has no new commits beyond our base. The local `x360` branch was fast-forwarded by 189 commits to upstream `e5095ecbd`; most of that work is X360 byte matching and cannot be merged wholesale into PC Linux. Ported the compatible prop-streaming reset fix from `648c38154`: `mbResetPropPosition` now clears the target zone list so stale loaded zones unload one per frame. The Linux build passes.
+- The normal `build-linux-pc/BurnoutPC` is now compiled with `-O2 -g` and assertions retained. The previous unoptimized executable is preserved as `BurnoutPC-DebugO0`; `BurnoutPC-O2` is an older staged binary and is no longer the preferred test executable.
+- A user DXVK run with `BRN_FRAME_PARALLEL=1` lasted 12 minutes 45 seconds through loading, free roam, races and map use. This validates the barrier fix in real gameplay, but is not yet the requested multi-hour soak.
+
+## Stabilization after the 12-minute run
+
+- The terminal crash was a failed RWAC sample-player allocation followed by a secondary segfault in `Allocator::SortedDump`. Resident memory had plateaued near 875 MiB, so this was the fixed sound heap, not host-memory exhaustion. The failing allocation reported 1,883,254 live user bytes.
+- Bank 24 (`Rwac`) now has twice the host backing capacity because its console budget is sized for 32-bit plugin/voice objects. The original memory-map data remains unchanged. Both optimized builds pass; extended gameplay verification is pending.
+- The SDL output now handles non-finite mixer samples like the Windows output: NaN/infinity becomes silence instead of being cast directly to full-scale 16-bit PCM. This is a confirmed Linux divergence and a plausible cause of the random loud screeches, but the audible result still needs a user run.
+- Fixed `MapTransform::IsWithinViewport`: its old disjunction returned true for every coordinate and broke pending race-checkpoint icon selection. A native production-code smoke test passed centre, all corners, four outside directions, expanded margins and a world/device round trip. The reported map-versus-world offset is not yet explained; the map artwork and icons currently use the same transform, so capture a screenshot if it persists.
+- Repetitive props, culling and Lion particle logs are now opt-in with `BRN_PROP_DIAG=1` and `BRN_LIONFX_DIAG=1`. Allocator OOM diagnostics remain unconditional. This removes the multi-hundred-thousand-line log spam seen in `fullrun_1` without hiding fatal diagnostics.
 
 ## Current blockers
 
-1. Parallel dispatch (`BRN_FRAME_PARALLEL=1`) loses the read lock at the car-select transition: right after `mThreadLayout.EndPC(false)` / `Begin()` restarts the worker, two worker dispatches run back-to-back without an intervening `DispatchThreadInputBufferManager::Swap()`. The main thread's next `Swap()` then calls `Destruct()`/`Construct()` on the buffer the worker is still rendering (`flags=0x11 -> 0x01`, `write=1`, failing in `BrnRendererModule::Render` at `GetCalibrationUnfriendlyEnablePostFx`). Use `BRN_FRAME_PARALLEL=0`, which runs cleanly.
-2. Serial gameplay reaches car select and the intro finishes. The sound command-ring overflow is fixed: SDL audio is initialized, the DAC callback remains installed after opening, and 1024-frame SDL callbacks are split into 256-frame RWAC packets. The trace shows `device_open=1`, real consumer passes, and `cursor=0`.
-3. Early loading/presentation can show a noisy framebuffer band and black fullscreen overlays. Later runs render real scenes and the car-select screen, but visual output is not yet consistently correct.
-4. FFmpeg reports XMA spectral-RLE warnings during audio decoding. Movie audio now starts and the intro finishes, but those decoder warnings still need review.
-5. Normal Linux exits bypass DXVK/MangoHud static teardown; assertion-triggered diagnostics still need separate cleanup.
+1. The RWAC capacity, SDL non-finite-sample and race-icon viewport fixes need a fresh user gameplay run. Multi-hour stability remains unverified.
+2. If the map still appears spatially offset from race points or the player, capture the full map/minimap and the corresponding world location. The log alone does not establish an artwork offset versus an icon-coordinate error.
+3. FFmpeg reports XMA spectral-RLE warnings during audio decoding. Movie audio now starts and the intro finishes, but those decoder warnings still need review.
+4. Normal Linux exits bypass DXVK/MangoHud static teardown; assertion-triggered diagnostics still need separate cleanup.
+5. Publishing the synchronized `x360` branch to the fork was rejected because its history updates `.github/workflows/publish-objdiff.yml` and the current GitHub credential lacks the `workflow` scope. The local branch is fully updated; no permission bypass was attempted.
+
+## Performance bring-up
+
+- Current display settings are 1920x1080, `VSync=1`, and decoupled 60 Hz simulation. VSync intentionally targets the display cadence; it is not an uncapped performance measurement.
+- `build-linux-pc` and `build-linux-pc-o2` both use `-O2 -g` while retaining assertions. Use the normal `build-linux-pc/BurnoutPC` for regular runs; `BurnoutPC-DebugO0` preserves the previous unoptimized executable for diagnostics.
+- User profile captures confirm a large O2 improvement at the same VSync-capped 60 FPS: update 8.725 -> 2.488 ms, mesh preparation 2.624 -> 0.359 ms, world rendering 3.482 -> 0.833 ms, and environment maps 1.861 -> 0.479 ms. Frames over 20 ms fell from 64/7001 (0.914%) to 2/3945 (0.051%); p99 interval improved from 19.876 to 17.723 ms. Mean present wait grew from 7.048 to 13.977 ms because the optimized build finishes work earlier and waits for VSync.
+- The two O2 frames over 20 ms were isolated: one 25.422 ms composite stall and one 25.817 ms simulation stall. Their cause is not yet established; average FPS is no longer the limiting metric.
+- Making optimized linking reliable required real out-of-line Linux `RtlInitializeCriticalSection`, `RtlEnterCriticalSection`, and `RtlLeaveCriticalSection` definitions. The Debug link previously depended on incidental weak inline emissions.
+- General occlusion culling is disabled by default. Its blocking query path is not the explanation for the current default frame times.
+- `BRN_FRAME_PROFILE=1 BRN_FRAME_COARSE=1` writes `BurnoutPC.frames.csv` on orderly shutdown. Compare active frame work against total intervals and inspect update, dispatch, resource, render, and present columns before optimizing a suspected subsystem. The new C++ `tools/frame_time_stats.cpp` summarizes mean FPS, p95/p99 intervals, subsystem costs, and the slowest frames; its synthetic CSV check passes.
 
 ## Native Vulkan migration plan
 
 Native DXVK remains the reference and default renderer. The in-tree Vulkan backend is experimental; use it for targeted bring-up rather than duplicating DXVK feature work. The D3D9 layer retains constants, render states, declarations, textures, vertex/index buffers, and SPIR-V translated via `libvkd3d-shader`.
 
-1. **Stabilize the current path:** fix `DispatchThreadInputBuffer` read/write synchronization to re-enable parallel frames, and investigate the RWAC allocator out-of-memory failure after ~165 seconds.
+1. **Stabilize the current path:** rerun DXVK with parallel frames after the RWAC/audio fixes and extend the successful 12-minute session into a multi-hour soak.
 2. **Milestone 1 — clears and immediate-mode draws:** render directly into the swapchain via a Vulkan render pass (no CPU back-buffer blit). Implement `Clear`, `DrawPrimitiveUP`, and `DrawIndexedPrimitiveUP`; D3D9 viewport/scissor (with Y-flip) and `D3DVERTEXELEMENT9` conversion; a pipeline cache keyed by VS/PS SPIR-V, vertex layout, and blend/depth/raster state; and constant-register uniform buffers. Checkpoint: clean loading screen with no noise band, plus immediate-mode GUI quads.
 3. **Milestone 2 — world geometry and textures:** back vertex/index buffers and textures with `VkBuffer`/`VkImage` and upload on `Unlock()` (with a dynamic ring path for `D3DUSAGE_DYNAMIC`). Implement `DrawPrimitive`/`DrawIndexedPrimitive`, `SetStreamSource`, `SetIndices`, texture descriptors, and sampler states. Add DXT1/3/5 compressed texture upload. Checkpoint: car-select screen and world flyby with roads, cars, and terrain.
 4. **Milestone 3 — render targets, depth, and post-processing:** implement `SetRenderTarget`, `SetDepthStencilSurface`, depth-compare states, MSAA + resolve, `StretchRect`/`ColorFill`, and the post-processing chain (scene target -> resolve -> color grading/LUT volume textures -> back buffer). Checkpoint: driving with shadows, car-paint/environment cube reflections, and post-FX matching DXVK.
@@ -51,17 +74,18 @@ Native DXVK remains the reference and default renderer. The in-tree Vulkan backe
 
 ## Next steps
 
-1. Use default DXVK for gameplay and visual debugging; investigate the long-run RWAC allocator exhaustion and remaining DXVK presentation noise band.
+1. Run the normal optimized `BurnoutPC` with default DXVK and `BRN_FRAME_PARALLEL=1`. Verify that the RWAC crash no longer occurs after 13 minutes, listen for screeches, and check race checkpoint icons on both map views.
 2. For the experimental native backend, run `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation B5Render=native BRN_FRAME_PARALLEL=0 SDL_VIDEODRIVER=x11 ./BurnoutPC -skipvideos` from `build-linux-pc`. Confirm whether the DMV/menu composition improves and whether the earlier `OpEntryPoint-08743`, `maintenance4-06817`, `Input-08733`, point-size, and `viewType-07752` diagnostics are resolved. This run has not yet been performed.
 3. Complete Milestone 3 with depth/stencil attachments, depth clears and compares, MSAA resolves, and the post-processing chain. Format 77 (`D24X8`) is the shadow depth surface, not an ordinary color texture.
-4. Add full mip-level storage/upload and sampler-state conversion, then real cube/volume textures. Reduce repetitive props/texture diagnostics after a clean validation run.
+4. Add full mip-level storage/upload and sampler-state conversion, then real cube/volume textures.
+5. Instrument the next composite hitch (including tint blending and lazy program/pipeline creation) and the rare simulation-only hitch; do not optimize based on average FPS while VSync is the cap.
 
 ## Verification commands
 
 ```sh
 cmake --build build-linux-pc --parallel 8 --target BurnoutPC
 cd build-linux-pc
-B5Render=dxvk BRN_FRAME_PARALLEL=0 SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy ./BurnoutPC -skipvideos
+B5Render=dxvk BRN_FRAME_PARALLEL=1 SDL_VIDEODRIVER=x11 ./BurnoutPC -skipvideos > soak-console.log 2>&1
 ```
 
 The executable must run from `build-linux-pc` so it can find its converted data. `BrnGame.log` and native stderr backtraces remain the primary diagnostics. The current run is intentionally allowed to continue until its natural crash; no timeout is required.

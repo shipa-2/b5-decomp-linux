@@ -981,7 +981,7 @@ void SceneManagerModule::BridgeInputSceneUpdateInterfaceToSubModules(
         }
 
         // [DIAG culling wave] running tally of everything the broad phase has taken on.
-        if (liCount > 0 && CgsDev::Log::gpDebugPrint != 0)
+        if (liCount > 0 && Q5DiagEnabled())
         {
             static s32 siTotalAdded = 0;
             siTotalAdded += liCount;

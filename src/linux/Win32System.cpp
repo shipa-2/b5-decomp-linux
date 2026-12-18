@@ -965,6 +965,22 @@ extern "C" unsigned int _controlfp(unsigned int value, unsigned int mask)
     return control;
 }
 
+long RtlInitializeCriticalSection(void* criticalSection)
+{
+    InitializeCriticalSection(static_cast<CRITICAL_SECTION*>(criticalSection));
+    return 0;
+}
+
+void RtlEnterCriticalSection(void* criticalSection)
+{
+    EnterCriticalSection(static_cast<CRITICAL_SECTION*>(criticalSection));
+}
+
+void RtlLeaveCriticalSection(void* criticalSection)
+{
+    LeaveCriticalSection(static_cast<CRITICAL_SECTION*>(criticalSection));
+}
+
 long RtlDeleteCriticalSection(void* criticalSection)
 {
     DeleteCriticalSection(static_cast<CRITICAL_SECTION*>(criticalSection));
